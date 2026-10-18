@@ -2,6 +2,11 @@
 
 # Ionium
 
+> [!WARNING]
+> Ionium is in very early development. Expect bugs, crashes and breaking changes between builds.
+> The public ION Launcher can't run it yet, support is coming with ION Launcher v2.
+> See [What you need](#what-you-need) if you want to try it anyway.
+
 Ionium is Celeritas for Minecraft 1.8.9 Forge. [Celeritas](https://git.taumc.org/embeddedt/celeritas) is
 embeddedt's fork of Embeddium, which goes back to the last open-source Sodium (0.5.11). It already ran on 1.8.9
 through Ornithe, but nobody plays 1.8.9 on Ornithe, so we built a Forge version for the ION Network client.
@@ -30,8 +35,10 @@ so you need:
 - LWJGL 3 from the launcher, plus the LWJGL 2 compatibility layer that ships with
   [ION Client](https://github.com/Juli0q/IONClientMod)
 
-The [ION Launcher](https://launcher.ion-network.de) sets all of this up for you. If something is missing,
-Ionium shows a message saying what's wrong when the game starts and then closes the game.
+[ION Launcher](https://launcher.ion-network.de) v2 will set all of this up for you, but it isn't public yet.
+The current release can't start Ionium, so for now you have to set it up yourself, for example in
+[Prism Launcher](https://prismlauncher.org). If something is missing, Ionium shows a message saying what's
+wrong when the game starts.
 
 ## Building
 
