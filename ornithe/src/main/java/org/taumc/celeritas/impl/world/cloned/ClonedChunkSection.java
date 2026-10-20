@@ -32,13 +32,16 @@ public class ClonedChunkSection {
 
     private final SectionPos sectionPos;
 
-    /^* State ids as the section stores them, or null when the vanilla section does not exist (all air). ^/
+    /^* State ids as the section stores them, or null when the section holds no blocks. ^/
     private final char[] blockStates;
     /^* Block light nibbles, or null when there is no section. ^/
     private final byte[] blockLight;
     /^* Sky light nibbles, or null when there is no section or the dimension has no sky. ^/
     private final byte[] skyLight;
-    /^* Heightmap of the chunk column, only kept when there is no section, to answer sky light for empty space. ^/
+    /^*
+     * Heightmap of the chunk column, only kept when there is no section at all, to answer sky light for the empty
+     * space. A section that exists but holds only air still stores light that spilled in from its neighbours.
+     ^/
     private final int[] heightMap;
     private final boolean dark;
 
@@ -66,7 +69,7 @@ public class ClonedChunkSection {
             this.skyLight = null;
             this.heightMap = chunk.getHeightMap().clone();
         } else {
-            this.blockStates = section.getBlockStates().clone();
+            this.blockStates = section.isEmpty() ? null : section.getBlockStates().clone();
             this.blockLight = copyNibbles(section.getBlockLightStorage());
             this.skyLight = this.dark ? null : copyNibbles(section.getSkyLightStorage());
             this.heightMap = null;
@@ -94,9 +97,7 @@ public class ClonedChunkSection {
             return null;
         }
 
-        WorldChunkSection section = sections[y];
-
-        return section == null || section.isEmpty() ? null : section;
+        return sections[y];
     }
 
     private void populateBiomes(World world, int chunkX, int chunkZ) {
@@ -132,7 +133,7 @@ public class ClonedChunkSection {
         }
     }
 
-    /^* Whether the vanilla section was absent or empty; such a section has no blocks and no stored light. ^/
+    /^* Whether the section holds no blocks. It may still carry light from its neighbours. ^/
     public boolean isEmpty() {
         return this.blockStates == null;
     }
@@ -158,7 +159,7 @@ public class ClonedChunkSection {
      * fully sky lit above the heightmap and dark below it, and a dark dimension has no sky light at all.
      ^/
     public int getLight(LightType type, int x, int y, int z) {
-        if (this.blockStates == null) {
+        if (this.heightMap != null) {
             if (type == LightType.SKY && !this.dark) {
                 return LegacyLightRules.skyLightForEmptyColumn(this.sectionPos.minY() + y, this.heightMap[z << 4 | x]);
             }

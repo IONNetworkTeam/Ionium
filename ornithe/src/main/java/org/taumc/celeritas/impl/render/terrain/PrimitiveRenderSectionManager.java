@@ -152,8 +152,10 @@ public class PrimitiveRenderSectionManager extends RenderSectionManager {
         SectionPos origin = new SectionPos(render.getChunkX(), render.getChunkY(), render.getChunkZ());
 
         //? if >=1.8 {
-        /*// Block entities are created lazily by the chunk; make sure they exist before the section is cloned
+        /*// Chests and the like get their block entity created lazily, and creating one does not mark the section
+        // dirty. Make them exist now, then drop any clone a neighbouring build took before they did.
         populateTileEntities(this.world.getChunkAt(render.getChunkX(), render.getChunkZ()), render.getChunkY());
+        this.sectionCache.invalidate(origin.x(), origin.y(), origin.z());
 
         ChunkRenderContext context = WorldSlice.prepare(this.world, origin, this.sectionCache);
 
@@ -172,10 +174,14 @@ public class PrimitiveRenderSectionManager extends RenderSectionManager {
     }
 
     //? if >=1.8 {
-    /*@Override
-    protected void scheduleSectionForRebuild(int x, int y, int z, boolean important) {
-        this.sectionCache.invalidate(x, y, z);
-        super.scheduleSectionForRebuild(x, y, z, important);
+    /*/^*
+     * Runs for every rebuild request and whenever a section is added or removed, so a chunk that unloads and
+     * comes back within the cache lifetime is cloned afresh instead of meshed from the old chunk.
+     ^/
+    @Override
+    protected void invalidateCachedSectionData(RenderSection section) {
+        super.invalidateCachedSectionData(section);
+        this.sectionCache.invalidate(section.getChunkX(), section.getChunkY(), section.getChunkZ());
     }
 
     @Override

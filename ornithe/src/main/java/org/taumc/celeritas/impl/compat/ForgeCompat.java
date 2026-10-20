@@ -10,6 +10,7 @@ import net.minecraft.entity.Entity;
 import net.minecraft.util.math.BlockPos;
 import net.minecraft.util.math.Direction;
 import net.minecraft.world.WorldView;
+import net.minecraft.world.biome.Biome;
 
 import java.lang.invoke.MethodHandle;
 import java.lang.invoke.MethodHandles;
@@ -34,10 +35,11 @@ public final class ForgeCompat {
     private static final MethodHandle ENTITY_SHOULD_RENDER_IN_PASS;
     private static final MethodHandle BLOCK_ENTITY_SHOULD_RENDER_IN_PASS;
     private static final MethodHandle IS_SIDE_SOLID;
+    private static final MethodHandle GET_WATER_COLOR_MULTIPLIER;
 
     static {
         MethodHandle getRenderPass = null, setRenderLayer = null, canRenderInLayer = null, hasTileEntity = null,
-                entityInPass = null, blockEntityInPass = null, isSideSolid = null;
+                entityInPass = null, blockEntityInPass = null, isSideSolid = null, waterColor = null;
         boolean present = false;
 
         try {
@@ -53,6 +55,7 @@ public final class ForgeCompat {
             entityInPass = lookup.findVirtual(Entity.class, "shouldRenderInPass", MethodType.methodType(boolean.class, int.class));
             blockEntityInPass = lookup.findVirtual(BlockEntity.class, "shouldRenderInPass", MethodType.methodType(boolean.class, int.class));
             isSideSolid = lookup.findVirtual(Block.class, "isSideSolid", MethodType.methodType(boolean.class, WorldView.class, BlockPos.class, Direction.class));
+            waterColor = lookup.findVirtual(Biome.class, "getWaterColorMultiplier", MethodType.methodType(int.class));
             present = true;
         } catch (ClassNotFoundException e) {
             // not running on Forge
@@ -68,6 +71,7 @@ public final class ForgeCompat {
         ENTITY_SHOULD_RENDER_IN_PASS = entityInPass;
         BLOCK_ENTITY_SHOULD_RENDER_IN_PASS = blockEntityInPass;
         IS_SIDE_SOLID = isSideSolid;
+        GET_WATER_COLOR_MULTIPLIER = waterColor;
     }
 
     private ForgeCompat() {
@@ -153,6 +157,18 @@ public final class ForgeCompat {
         }
         try {
             return (boolean) IS_SIDE_SOLID.invokeExact(block, world, pos, side);
+        } catch (Throwable t) {
+            throw rethrow(t);
+        }
+    }
+
+    /^* Forge routes the water colour through a biome method that fires its colour event; vanilla reads the field. ^/
+    public static int getWaterColor(Biome biome) {
+        if (!PRESENT) {
+            return biome.waterColor;
+        }
+        try {
+            return (int) GET_WATER_COLOR_MULTIPLIER.invokeExact(biome);
         } catch (Throwable t) {
             throw rethrow(t);
         }

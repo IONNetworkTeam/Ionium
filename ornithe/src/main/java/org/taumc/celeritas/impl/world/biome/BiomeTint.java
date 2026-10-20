@@ -4,6 +4,7 @@ package org.taumc.celeritas.impl.world.biome;
 /*
 import net.minecraft.util.math.BlockPos;
 import net.minecraft.world.biome.Biome;
+import org.taumc.celeritas.impl.compat.ForgeCompat;
 
 /^*
  * The three biome colours vanilla 1.8.9 blends over neighbouring biomes. They stand in for the private colour
@@ -25,7 +26,7 @@ public enum BiomeTint {
     WATER {
         @Override
         public int resolve(Biome biome, BlockPos pos) {
-            return biome.waterColor;
+            return ForgeCompat.getWaterColor(biome);
         }
     };
 
