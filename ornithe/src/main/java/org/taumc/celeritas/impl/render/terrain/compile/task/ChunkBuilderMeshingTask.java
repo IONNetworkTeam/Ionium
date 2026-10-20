@@ -78,7 +78,9 @@ public class ChunkBuilderMeshingTask extends ChunkBuilderTask<ChunkBuildOutput> 
         WorldChunk.hasSkyLight = false;
         //?} else {
         /*var blockPos = new net.minecraft.util.math.BlockPos.Mutable(minX, minY, minZ);
-        var region = new WorldRegion(world, new net.minecraft.util.math.BlockPos(minX, minY, minZ), new net.minecraft.util.math.BlockPos(maxX, maxY, maxZ), 1);
+        // Everything below reads the snapshot taken on the render thread, never the live chunks
+        var region = buildContext.getWorldSlice();
+        region.copyData(this.renderContext);
         var renderBlocks = net.minecraft.client.Minecraft.getInstance().getBlockRenderDispatcher();
         *///?}
 
@@ -111,7 +113,7 @@ public class ChunkBuilderMeshingTask extends ChunkBuilderTask<ChunkBuildOutput> 
                             continue;
                         }
                         *///?} else {
-                        /*var blockState = chunk.getBlockState(blockPos);
+                        /*var blockState = region.getBlockState(blockPos);
                         var block = blockState.getBlock();
 
                         if (block == net.minecraft.block.Blocks.AIR) {
@@ -130,7 +132,7 @@ public class ChunkBuilderMeshingTask extends ChunkBuilderTask<ChunkBuildOutput> 
                             //? if <1.8 {
                             BlockEntity tileEntity = chunk.getBlockEntityAt(x & 15, y, z & 15);
                             //?} else
-                            //BlockEntity tileEntity = chunk.getBlockEntity(blockPos, WorldChunk.BlockEntityCreationType.CHECK);
+                            //BlockEntity tileEntity = region.getBlockEntity(blockPos);
                             if (BlockEntityRenderDispatcher.INSTANCE.getRenderer(tileEntity) != null) {
                                 renderData.globalBlockEntities.add(tileEntity);
                             }
@@ -172,8 +174,10 @@ public class ChunkBuilderMeshingTask extends ChunkBuilderTask<ChunkBuildOutput> 
                 }
             }
         } finally {
-            //? if >=1.8
-            //ForgeCompat.setRenderLayer(null);
+            //? if >=1.8 {
+            /*ForgeCompat.setRenderLayer(null);
+            region.reset();
+            *///?}
             tesselator.offset(0, 0, 0);
             //? if <1.7
             TessellatorAccessor.celeritas$setTriangleMode(true);

@@ -25,12 +25,22 @@ public class PrimitiveChunkBuildContext extends ChunkBuildContext {
 
     public final BufferBuilder tesselator;
 
+    //? if >=1.8 {
+    /*/^* The snapshot of the world this worker meshes from; one per worker, reused across tasks. ^/
+    private final org.taumc.celeritas.impl.world.WorldSlice worldSlice;
+
+    public org.taumc.celeritas.impl.world.WorldSlice getWorldSlice() {
+        return this.worldSlice;
+    }
+    *///?}
+
     public PrimitiveChunkBuildContext(World world, RenderPassConfiguration renderPassConfiguration) {
         super(renderPassConfiguration);
         this.world = world;
         this.transparencyTracker = CeleritasWorldRenderer.instance().getTransparencyTracker();
         //? if >=1.8 {
         //this.tesselator = new BufferBuilder(8192);
+        //this.worldSlice = new org.taumc.celeritas.impl.world.WorldSlice(world);
         //?} else
         this.tesselator = BufferBuilder.INSTANCE;
     }

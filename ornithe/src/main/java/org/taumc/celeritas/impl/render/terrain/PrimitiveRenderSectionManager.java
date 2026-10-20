@@ -24,16 +24,24 @@ import org.taumc.celeritas.impl.render.terrain.compile.PrimitiveBuiltRenderSecti
 import org.taumc.celeritas.impl.render.terrain.compile.PrimitiveChunkBuildContext;
 import org.taumc.celeritas.impl.render.terrain.compile.task.ChunkBuilderMeshingTask;
 import org.taumc.celeritas.impl.world.cloned.ChunkRenderContext;
+//? if >=1.8 {
+/*import org.taumc.celeritas.impl.world.WorldSlice;
+import org.taumc.celeritas.impl.world.cloned.ClonedChunkSectionCache;
+*///?}
 
 import java.util.Collection;
 
 public class PrimitiveRenderSectionManager extends RenderSectionManager {
     private final World world;
     private final ReferenceOpenHashSet<RenderSection> sectionsWithSkyLight = new ReferenceOpenHashSet<>();
+    //? if >=1.8
+    //private final ClonedChunkSectionCache sectionCache;
 
     public PrimitiveRenderSectionManager(RenderPassConfiguration<?> configuration, World world, int renderDistance, CommandList commandList, int minSection, int maxSection, int requestedThreads) {
         super(configuration, () -> new PrimitiveChunkBuildContext(world, configuration), ChunkRenderer::new, renderDistance, commandList, minSection, maxSection, requestedThreads);
         this.world = world;
+        //? if >=1.8
+        //this.sectionCache = new ClonedChunkSectionCache(world);
     }
 
     public static PrimitiveRenderSectionManager create(ChunkVertexType vertexType, World world, int renderDistance, CommandList commandList) {
@@ -141,11 +149,19 @@ public class PrimitiveRenderSectionManager extends RenderSectionManager {
             return null;
         }
 
-        ChunkRenderContext context = new ChunkRenderContext(new SectionPos(render.getChunkX(), render.getChunkY(), render.getChunkZ()));
+        SectionPos origin = new SectionPos(render.getChunkX(), render.getChunkY(), render.getChunkZ());
 
-        // TODO: This is a workaround until we properly snapshot chunk sections as is done in 1.12
-        //? if >=1.8
-        //populateTileEntities(this.world.getChunkAt(render.getChunkX(), render.getChunkZ()), render.getChunkY());
+        //? if >=1.8 {
+        /*// Block entities are created lazily by the chunk; make sure they exist before the section is cloned
+        populateTileEntities(this.world.getChunkAt(render.getChunkX(), render.getChunkZ()), render.getChunkY());
+
+        ChunkRenderContext context = WorldSlice.prepare(this.world, origin, this.sectionCache);
+
+        if (context == null) {
+            return null;
+        }
+        *///?} else
+        ChunkRenderContext context = new ChunkRenderContext(origin);
 
         return new ChunkBuilderMeshingTask(render, context, frame, this.cameraPosition);
     }
@@ -154,6 +170,20 @@ public class PrimitiveRenderSectionManager extends RenderSectionManager {
     protected boolean allowImportantRebuilds() {
         return false;
     }
+
+    //? if >=1.8 {
+    /*@Override
+    protected void scheduleSectionForRebuild(int x, int y, int z, boolean important) {
+        this.sectionCache.invalidate(x, y, z);
+        super.scheduleSectionForRebuild(x, y, z, important);
+    }
+
+    @Override
+    public void updateChunks(boolean updateImmediately) {
+        this.sectionCache.cleanup();
+        super.updateChunks(updateImmediately);
+    }
+    *///?}
 
     @Override
     protected boolean updateSectionInfo(RenderSection render, @Nullable BuiltRenderSectionData info) {
