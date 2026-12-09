@@ -23,6 +23,9 @@ public final class SignTextCache {
 
     private static int fontGeneration;
 
+    /^* The four lines of this sign as one draw call, see {@link TextVboCache#beginGroup}. ^/
+    public final TextVboCache.Group textGroup = new TextVboCache.Group();
+
     private final Text[] sources = new Text[LINES];
     @SuppressWarnings("unchecked")
     private final List<Text>[] wrapped = new List[LINES];
