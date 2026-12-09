@@ -11,8 +11,11 @@ import net.minecraft.client.resource.model.BakedModel;
 import net.minecraft.client.resource.model.BakedQuad;
 import net.minecraft.util.math.Direction;
 import org.lwjgl.opengl.GL11;
+import org.lwjgl.opengl.GL;
 import org.lwjgl.opengl.GL15;
+import org.lwjgl.opengl.GL30;
 import org.lwjgl.system.MemoryUtil;
+import org.taumc.celeritas.impl.render.entity.batch.EntityModelBatcher;
 
 import java.nio.ByteBuffer;
 import java.util.Arrays;
@@ -79,6 +82,11 @@ public final class ModelVboCache {
         } else if (!entry.uncacheable && !entry.hasSameQuads(model)) {
             entry.uncacheable = true;
             entry.release();
+        }
+        // The model is about to be drawn: keep the animated textures it shows running.
+        Object[] animated = entry.animatedSprites;
+        for (int i = 0; i < animated.length; i++) {
+            ((org.taumc.celeritas.impl.render.texture.AnimatedSprites.Sprite) animated[i]).celeritas$markActive();
         }
         return entry.uncacheable ? null : entry;
     }
@@ -190,7 +198,7 @@ public final class ModelVboCache {
             GL15.glBindBuffer(GL15.GL_ARRAY_BUFFER, temporary.vbo);
             GL15.glBufferData(GL15.GL_ARRAY_BUFFER, data, GL15.GL_STREAM_DRAW);
             draw(temporary);
-            GL15.glDeleteBuffers(temporary.vbo);
+            temporary.delete();
         }
         this.captureVertices = 0;
         this.capture = null;
@@ -220,9 +228,58 @@ public final class ModelVboCache {
 
     /^* The vanilla vertex upload (BufferUploader), reading from the bound vertex buffer instead of client memory. ^/
     private static void draw(Variant variant) {
+        if (EntityModelBatcher.SKIP_ITEMS) {
+            return;
+        }
+        EntityModelBatcher.beforeImmediateDraw();
         VertexFormat format = variant.format;
         int stride = format.getVertexSize();
         List<VertexFormatElement> elements = format.getElements();
+
+        if (vertexArrays == 0) {
+            vertexArrays = GL.getCapabilities().OpenGL30 ? 1 : -1;
+        }
+        if (vertexArrays > 0) {
+            // The array setup of a variant never changes, so it is kept in a vertex array object: a draw is then
+            // three GL calls instead of the dozen that point every attribute at the buffer and switch it on and off.
+            if (variant.vao != 0) {
+                GL30.glBindVertexArray(variant.vao);
+            } else {
+                variant.vao = GL30.glGenVertexArrays();
+                GL30.glBindVertexArray(variant.vao);
+                GL15.glBindBuffer(GL15.GL_ARRAY_BUFFER, variant.vbo);
+                for (int i = 0; i < elements.size(); i++) {
+                    VertexFormatElement element = elements.get(i);
+                    VertexFormatElement.Usage usage = element.getUsage();
+                    int type = element.getType().getGlCode();
+                    long offset = format.getOffset(i);
+                    if (usage == VertexFormatElement.Usage.POSITION) {
+                        GL11.glVertexPointer(element.getCount(), type, stride, offset);
+                        GL11.glEnableClientState(GL11.GL_VERTEX_ARRAY);
+                    } else if (usage == VertexFormatElement.Usage.UV) {
+                        GLX.clientActiveTexture(GLX.GL_TEXTURE0 + element.getIndex());
+                        GL11.glTexCoordPointer(element.getCount(), type, stride, offset);
+                        GL11.glEnableClientState(GL11.GL_TEXTURE_COORD_ARRAY);
+                        GLX.clientActiveTexture(GLX.GL_TEXTURE0);
+                    } else if (usage == VertexFormatElement.Usage.COLOR) {
+                        GL11.glColorPointer(element.getCount(), type, stride, offset);
+                        GL11.glEnableClientState(GL11.GL_COLOR_ARRAY);
+                        variant.hasColor = true;
+                    } else if (usage == VertexFormatElement.Usage.NORMAL) {
+                        GL11.glNormalPointer(type, stride, offset);
+                        GL11.glEnableClientState(GL11.GL_NORMAL_ARRAY);
+                    }
+                }
+                GL15.glBindBuffer(GL15.GL_ARRAY_BUFFER, 0);
+            }
+            GL11.glDrawArrays(variant.drawMode, 0, variant.vertexCount);
+            GL30.glBindVertexArray(0);
+            if (variant.hasColor) {
+                // The colour array leaves the current GL colour undefined; vanilla forgets its cached colour too.
+                GlStateManager.clearColor();
+            }
+            return;
+        }
 
         GL15.glBindBuffer(GL15.GL_ARRAY_BUFFER, variant.vbo);
         for (int i = 0; i < elements.size(); i++) {
@@ -269,11 +326,27 @@ public final class ModelVboCache {
         GL15.glBindBuffer(GL15.GL_ARRAY_BUFFER, 0);
     }
 
+    /^* 0 until the first draw, then 1 when vertex array objects are available and -1 when not. ^/
+    private static int vertexArrays;
+
     private static final class Variant {
         final long key;
         int seen;
         boolean unsupported;
         int vbo;
+        int vao;
+        boolean hasColor;
+
+        void delete() {
+            if (this.vbo != 0) {
+                GL15.glDeleteBuffers(this.vbo);
+                this.vbo = 0;
+            }
+            if (this.vao != 0) {
+                GL30.glDeleteVertexArrays(this.vao);
+                this.vao = 0;
+            }
+        }
         VertexFormat format;
         int drawMode;
         int vertexCount;
@@ -289,6 +362,8 @@ public final class ModelVboCache {
         private final List<?>[] quads = new List<?>[DIRECTIONS.length + 1];
         /^* The distinct tint indices of the quads (at most two; more makes the model uncacheable). ^/
         public final int[] tintIndices;
+        /^* The animated atlas sprites the quads of the model show, as first seen. ^/
+        final Object[] animatedSprites;
         boolean uncacheable;
 
         private long[] keys = new long[2];
@@ -298,6 +373,12 @@ public final class ModelVboCache {
         Entry(BakedModel model) {
             int first = -1, second = -1;
             boolean tooMany = false;
+            org.taumc.celeritas.impl.render.texture.AnimatedSprites lookup =
+                    ((org.taumc.celeritas.impl.render.texture.AnimatedSprites.Atlas) net.minecraft.client.Minecraft.getInstance().getBlocksAtlas()).celeritas$getAnimatedSprites();
+            if (lookup.isEmpty()) {
+                lookup = null;
+            }
+            java.util.ArrayList<Object> sprites = new java.util.ArrayList<>(0);
             for (int i = 0; i <= DIRECTIONS.length; i++) {
                 List<BakedQuad> list = i < DIRECTIONS.length ? model.getQuads(DIRECTIONS[i]) : model.getQuads();
                 this.quads[i] = list;
@@ -307,6 +388,21 @@ public final class ModelVboCache {
                 }
                 for (int q = 0, n = list.size(); q < n; q++) {
                     BakedQuad quad = list.get(q);
+                    if (lookup != null) {
+                        // seven ints per vertex: position, colour, texture coordinates, normal
+                        int[] vertices = quad.getVertices();
+                        if (vertices != null && vertices.length >= 28) {
+                            float u = 0.0F, v = 0.0F;
+                            for (int corner = 0; corner < 4; corner++) {
+                                u += Float.intBitsToFloat(vertices[corner * 7 + 4]);
+                                v += Float.intBitsToFloat(vertices[corner * 7 + 5]);
+                            }
+                            Object sprite = lookup.find(u * 0.25F, v * 0.25F);
+                            if (sprite != null && !sprites.contains(sprite)) {
+                                sprites.add(sprite);
+                            }
+                        }
+                    }
                     if (!quad.hasTint()) {
                         continue;
                     }
@@ -324,6 +420,7 @@ public final class ModelVboCache {
                 }
             }
             this.uncacheable = tooMany;
+            this.animatedSprites = sprites.toArray();
             this.tintIndices = first == -1 ? new int[0] : second == -1 ? new int[] { first } : new int[] { first, second };
         }
 
@@ -362,11 +459,7 @@ public final class ModelVboCache {
 
         void release() {
             for (int i = 0; i < this.count; i++) {
-                Variant variant = this.variants[i];
-                if (variant.vbo != 0) {
-                    GL15.glDeleteBuffers(variant.vbo);
-                    variant.vbo = 0;
-                }
+                this.variants[i].delete();
             }
             this.count = 0;
         }

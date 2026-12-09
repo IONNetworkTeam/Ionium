@@ -16,6 +16,7 @@ import net.minecraft.util.math.BlockPos;
 import net.minecraft.util.math.MathHelper;
 import org.taumc.celeritas.impl.compat.ForgeCompat;
 import org.taumc.celeritas.impl.render.entity.EntityGatherer;
+import org.taumc.celeritas.impl.render.entity.batch.EntityModelBatcher;
 import java.util.List;
 *///?}
 import net.minecraft.world.World;
@@ -223,6 +224,8 @@ public abstract class WorldRendererMixin implements RenderGlobalExtension {
 
         BlockPos.Mutable entityBlockPos = new BlockPos.Mutable();
 
+        EntityModelBatcher.beginPass();
+        try {
         for (Entity entity : celeritas$collectedEntities[pass]) {
             if (!this.entityRenderDispatcher.shouldRender(entity, culler, d, e, g) && entity.rider != this.minecraft.player) {
                 if (entity instanceof WitherSkullEntity) {
@@ -243,8 +246,30 @@ public abstract class WorldRendererMixin implements RenderGlobalExtension {
                 }
             }
 
+            // Vanilla only draws the entities of the chunk sections it found visible. Do the same with the sections
+            // the occlusion culling found visible, for entities that cannot be seen through walls by their name:
+            // players and named entities are always drawn.
+            if (org.taumc.celeritas.impl.IoniumConfig.ENTITY_CULLING && !entity.ignoreCameraFrustum && entity.rider != this.minecraft.player
+                    && !entity.shouldShowNameTag() && !entity.isCustomNameVisible()) {
+                net.minecraft.util.math.Box box = entity.getShape();
+                if (box != null && !this.renderer.isBoxVisible(box.minX, box.minY, box.minZ, box.maxX, box.maxY, box.maxZ)) {
+                    continue;
+                }
+            }
+
             this.globalEntityCount++;
-            this.entityRenderDispatcher.renderSecondPass(entity, tickDelta);
+            if (EntityModelBatcher.SKIP_ENTITIES) {
+                continue;
+            }
+            EntityModelBatcher.beginEntity(this.entityRenderDispatcher.getRenderer(entity));
+            try {
+                this.entityRenderDispatcher.renderSecondPass(entity, tickDelta);
+            } finally {
+                EntityModelBatcher.endEntity(this.entityRenderDispatcher.getRenderer(entity));
+            }
+        }
+        } finally {
+            EntityModelBatcher.endPass();
         }
     }
     *///?}
