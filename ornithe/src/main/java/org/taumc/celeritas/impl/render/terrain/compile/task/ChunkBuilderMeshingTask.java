@@ -64,8 +64,10 @@ public class ChunkBuilderMeshingTask extends ChunkBuilderTask<ChunkBuildOutput> 
 
         // Initialise with minX/minY/minZ so initial getBlockState crash context is correct
 
+        //? if <1.8 {
         var world = buildContext.world;
         var chunk = world.getChunkAt(this.render.getChunkX(), this.render.getChunkZ());
+        //?}
         var tesselator = buildContext.tesselator;
 
         //? if <1.8 {
@@ -146,8 +148,9 @@ public class ChunkBuilderMeshingTask extends ChunkBuilderTask<ChunkBuildOutput> 
                         extTesselator.celeritas$reset();
                         //?} else {
                         /*// Forge lets a block draw into several layers and tells its model which one is being built
+                        int layerMask = buildContext.layerMask(block);
                         for (var pass : ForgeCompat.LAYERS) {
-                            if (!ForgeCompat.canRenderInLayer(block, pass)) {
+                            if ((layerMask & 1 << pass.ordinal()) == 0) {
                                 continue;
                             }
                             ForgeCompat.setRenderLayer(pass);

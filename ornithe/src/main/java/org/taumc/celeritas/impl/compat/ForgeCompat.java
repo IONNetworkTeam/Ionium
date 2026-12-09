@@ -36,10 +36,11 @@ public final class ForgeCompat {
     private static final MethodHandle BLOCK_ENTITY_SHOULD_RENDER_IN_PASS;
     private static final MethodHandle IS_SIDE_SOLID;
     private static final MethodHandle GET_WATER_COLOR_MULTIPLIER;
+    private static final MethodHandle LIGHT_PIPELINE_ENABLED;
 
     static {
         MethodHandle getRenderPass = null, setRenderLayer = null, canRenderInLayer = null, hasTileEntity = null,
-                entityInPass = null, blockEntityInPass = null, isSideSolid = null, waterColor = null;
+                entityInPass = null, blockEntityInPass = null, isSideSolid = null, waterColor = null, lightPipeline = null;
         boolean present = false;
 
         try {
@@ -56,6 +57,8 @@ public final class ForgeCompat {
             blockEntityInPass = lookup.findVirtual(BlockEntity.class, "shouldRenderInPass", MethodType.methodType(boolean.class, int.class));
             isSideSolid = lookup.findVirtual(Block.class, "isSideSolid", MethodType.methodType(boolean.class, WorldView.class, BlockPos.class, Direction.class));
             waterColor = lookup.findVirtual(Biome.class, "getWaterColorMultiplier", MethodType.methodType(int.class));
+            Class<?> forgeModContainer = Class.forName("net.minecraftforge.common.ForgeModContainer", false, loader);
+            lightPipeline = lookup.findStaticGetter(forgeModContainer, "forgeLightPipelineEnabled", boolean.class);
             present = true;
         } catch (ClassNotFoundException e) {
             // not running on Forge
@@ -72,6 +75,7 @@ public final class ForgeCompat {
         BLOCK_ENTITY_SHOULD_RENDER_IN_PASS = blockEntityInPass;
         IS_SIDE_SOLID = isSideSolid;
         GET_WATER_COLOR_MULTIPLIER = waterColor;
+        LIGHT_PIPELINE_ENABLED = lightPipeline;
     }
 
     private ForgeCompat() {
@@ -169,6 +173,18 @@ public final class ForgeCompat {
         }
         try {
             return (int) GET_WATER_COLOR_MULTIPLIER.invokeExact(biome);
+        } catch (Throwable t) {
+            throw rethrow(t);
+        }
+    }
+
+    /^* The Forge setting that sends block models through its light pipeline. ^/
+    public static boolean isLightPipelineEnabled() {
+        if (!PRESENT) {
+            return false;
+        }
+        try {
+            return (boolean) LIGHT_PIPELINE_ENABLED.invokeExact();
         } catch (Throwable t) {
             throw rethrow(t);
         }

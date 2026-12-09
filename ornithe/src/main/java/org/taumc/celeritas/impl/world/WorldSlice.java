@@ -27,16 +27,16 @@ import org.taumc.celeritas.impl.world.cloned.ClonedChunkSectionCache;
 import java.util.Arrays;
 
 /^*
- * The world as one chunk builder worker sees it: the 3x3x3 sections around the one being meshed, unpacked from
- * {@link ClonedChunkSection}s into flat arrays. Vanilla and Forge code read it through {@link WorldView}, so the
- * block renderer, the liquid renderer and model hooks get a consistent snapshot and never touch live chunks.
+ * The world as one chunk builder worker sees it: the 3x3x3 sections around the one being meshed, taken from
+ * {@link ClonedChunkSection}s. Vanilla and Forge code read it through {@link WorldView}, so the block renderer, the
+ * liquid renderer and model hooks get a consistent snapshot and never touch live chunks.
  * <p>
- * Reads outside the copied sections return air and default light. One slice belongs to one worker and is reused
- * for every section that worker builds.
+ * The block states and the light of the section and of the two blocks around it, which is as far as the vanilla
+ * renderer looks, are unpacked into flat arrays. Reads further out are rare and decode the cloned section directly. Reads
+ * outside the copied sections return air and default light. One slice belongs to one worker and is reused for
+ * every section that worker builds.
  ^/
 public class WorldSlice implements WorldView {
-    private static final int SECTION_BLOCK_COUNT = 16 * 16 * 16;
-
     /^* How far past the section blocks are read; the vanilla renderer looks two blocks out for smooth lighting. ^/
     public static final int NEIGHBOR_BLOCK_RADIUS = 2;
     private static final int NEIGHBOR_SECTION_RADIUS = 1;
@@ -47,12 +47,20 @@ public class WorldSlice implements WorldView {
     private static final int TABLE_BITS = 2;
     private static final int SECTION_TABLE_SIZE = TABLE_LENGTH * TABLE_LENGTH * TABLE_LENGTH;
 
+    /^* Edge length of the unpacked block state box: the section plus the blocks around it. ^/
+    private static final int BOX_LENGTH = 16 + NEIGHBOR_BLOCK_RADIUS * 2;
+    /^* Where the box starts, counted from the corner of the slice. ^/
+    private static final int BOX_OFFSET = NEIGHBOR_SECTION_RADIUS * 16 - NEIGHBOR_BLOCK_RADIUS;
+
     private final World world;
     private final WorldGeneratorType generatorType;
     private final boolean dark;
     private final int defaultSkyLight;
 
-    private final BlockState[][] blockStates;
+    private final BlockState air = Blocks.AIR.defaultState();
+    private final BlockState[] blockStates = new BlockState[BOX_LENGTH * BOX_LENGTH * BOX_LENGTH];
+    /^* Sky light in the high and block light in the low four bits, for the same box. ^/
+    private final byte[] light = new byte[BOX_LENGTH * BOX_LENGTH * BOX_LENGTH];
     private ClonedChunkSection[] sections;
     private final Biome[][] biomes;
 
@@ -60,6 +68,7 @@ public class WorldSlice implements WorldView {
 
     private SectionPos origin;
     private int baseX, baseY, baseZ;
+    private int boxX, boxY, boxZ;
     private int minX, minY, minZ, maxX, maxY, maxZ;
 
     /^*
@@ -104,16 +113,7 @@ public class WorldSlice implements WorldView {
         this.defaultSkyLight = this.dark ? 0 : LightType.SKY.defaultValue;
 
         this.sections = new ClonedChunkSection[SECTION_TABLE_SIZE];
-        this.blockStates = new BlockState[SECTION_TABLE_SIZE][];
         this.biomes = new Biome[SECTION_TABLE_SIZE][];
-
-        for (int x = 0; x < SECTION_LENGTH; x++) {
-            for (int y = 0; y < SECTION_LENGTH; y++) {
-                for (int z = 0; z < SECTION_LENGTH; z++) {
-                    this.blockStates[getLocalSectionIndex(x, y, z)] = new BlockState[SECTION_BLOCK_COUNT];
-                }
-            }
-        }
 
         this.biomeColorCache = new BiomeColorCache(this);
     }
@@ -134,9 +134,11 @@ public class WorldSlice implements WorldView {
         this.maxY = this.baseY + SECTION_LENGTH * 16 - 1;
         this.maxZ = this.baseZ + SECTION_LENGTH * 16 - 1;
 
-        this.biomeColorCache.update(this.origin);
+        this.boxX = this.baseX + BOX_OFFSET;
+        this.boxY = this.baseY + BOX_OFFSET;
+        this.boxZ = this.baseZ + BOX_OFFSET;
 
-        BlockState air = Blocks.AIR.defaultState();
+        this.biomeColorCache.update(this.origin);
 
         for (int x = 0; x < SECTION_LENGTH; x++) {
             for (int y = 0; y < SECTION_LENGTH; y++) {
@@ -145,24 +147,52 @@ public class WorldSlice implements WorldView {
                     ClonedChunkSection section = this.sections[idx];
 
                     this.biomes[idx] = section.getBiomes();
-                    unpackBlockStates(this.blockStates[idx], section, air);
+                    this.unpackBlockStates(section, x << 4, y << 4, z << 4);
                 }
             }
         }
     }
 
-    private static void unpackBlockStates(BlockState[] states, ClonedChunkSection section, BlockState air) {
+    /^*
+     * Unpacks the part of a section that lies inside the block state box. The offsets are those of the section,
+     * counted from the corner of the slice.
+     ^/
+    private void unpackBlockStates(ClonedChunkSection section, int offsetX, int offsetY, int offsetZ) {
+        int boxEnd = BOX_OFFSET + BOX_LENGTH;
+        int minX = Math.max(offsetX, BOX_OFFSET), maxX = Math.min(offsetX + 16, boxEnd);
+        int minY = Math.max(offsetY, BOX_OFFSET), maxY = Math.min(offsetY + 16, boxEnd);
+        int minZ = Math.max(offsetZ, BOX_OFFSET), maxZ = Math.min(offsetZ + 16, boxEnd);
+
+        BlockState[] states = this.blockStates;
+        BlockState air = this.air;
         char[] ids = section.getBlockStateIds();
+        byte[] light = this.light;
+        byte outsideWorld = (byte) (this.defaultSkyLight << 4);
 
-        if (ids == null) {
-            Arrays.fill(states, air);
-            return;
-        }
+        for (int y = minY; y < maxY; y++) {
+            int worldY = this.baseY + y;
+            for (int z = minZ; z < maxZ; z++) {
+                int out = ((y - BOX_OFFSET) * BOX_LENGTH + (z - BOX_OFFSET)) * BOX_LENGTH + (minX - BOX_OFFSET);
 
-        for (int i = 0; i < SECTION_BLOCK_COUNT; i++) {
-            int id = ids[i];
-            BlockState state = id == 0 ? null : Block.STATE_REGISTRY.get(id);
-            states[i] = state != null ? state : air;
+                if (worldY < 0 || worldY >= 256) {
+                    Arrays.fill(light, out, out + (maxX - minX), outsideWorld);
+                } else {
+                    section.packLight(light, out, minX & 15, y & 15, z & 15, maxX - minX);
+                }
+
+                if (ids == null) {
+                    Arrays.fill(states, out, out + (maxX - minX), air);
+                    continue;
+                }
+
+                int in = ClonedChunkSection.blockIndex(minX & 15, y & 15, z & 15);
+
+                for (int x = minX; x < maxX; x++) {
+                    int id = ids[in++];
+                    BlockState state = id == 0 ? null : Block.STATE_REGISTRY.get(id);
+                    states[out++] = state != null ? state : air;
+                }
+            }
         }
     }
 
@@ -188,17 +218,30 @@ public class WorldSlice implements WorldView {
     }
 
     public BlockState getBlockState(int x, int y, int z) {
-        if (!this.contains(x, y, z)) {
-            return Blocks.AIR.defaultState();
+        int boxX = x - this.boxX;
+        int boxY = y - this.boxY;
+        int boxZ = z - this.boxZ;
+
+        // one sign test covers both ends of all three axes
+        if ((boxX | boxY | boxZ | (BOX_LENGTH - 1 - boxX) | (BOX_LENGTH - 1 - boxY) | (BOX_LENGTH - 1 - boxZ)) >= 0) {
+            return this.blockStates[(boxY * BOX_LENGTH + boxZ) * BOX_LENGTH + boxX];
         }
 
-        return this.getBlockStateRelative(x - this.baseX, y - this.baseY, z - this.baseZ);
+        return this.getBlockStateOutsideBox(x, y, z);
     }
 
-    /^* Reads a block by its offset from the slice corner. Not bounds checked. ^/
-    public BlockState getBlockStateRelative(int relX, int relY, int relZ) {
-        return this.blockStates[getLocalSectionIndex(relX >> 4, relY >> 4, relZ >> 4)]
-                [ClonedChunkSection.blockIndex(relX & 15, relY & 15, relZ & 15)];
+    /^* A block further from the section than the vanilla renderer looks: decoded from its cloned section. ^/
+    private BlockState getBlockStateOutsideBox(int x, int y, int z) {
+        if (!this.contains(x, y, z)) {
+            return this.air;
+        }
+
+        int relX = x - this.baseX;
+        int relY = y - this.baseY;
+        int relZ = z - this.baseZ;
+
+        return this.sections[getLocalSectionIndex(relX >> 4, relY >> 4, relZ >> 4)]
+                .getBlockState(relX & 15, relY & 15, relZ & 15);
     }
 
     @Override
@@ -235,18 +278,31 @@ public class WorldSlice implements WorldView {
         int y = pos.getY();
         int z = pos.getZ();
 
-        if (!this.contains(x, y, z)) {
+        int boxX = x - this.boxX;
+        int boxY = y - this.boxY;
+        int boxZ = z - this.boxZ;
+
+        if ((boxX | boxY | boxZ | (BOX_LENGTH - 1 - boxX) | (BOX_LENGTH - 1 - boxY) | (BOX_LENGTH - 1 - boxZ)) >= 0) {
+            int index = (boxY * BOX_LENGTH + boxZ) * BOX_LENGTH + boxX;
+
+            if (!this.blockStates[index].getBlock().usesNeighborLight()) {
+                int packed = this.light[index];
+                return LegacyLightRules.packLightColor(packed >> 4 & 15, packed & 15, ambient);
+            }
+        } else if (!this.contains(x, y, z)) {
             return LegacyLightRules.packLightColor(this.defaultSkyLight, 0, ambient);
         }
 
-        int sky = this.dark ? 0 : this.getBrightness(LightType.SKY, x, y, z);
-        int block = this.getBrightness(LightType.BLOCK, x, y, z);
+        boolean neighbourLight = this.getBlockState(x, y, z).getBlock().usesNeighborLight();
+
+        int sky = this.dark ? 0 : this.getBrightness(LightType.SKY, neighbourLight, x, y, z);
+        int block = this.getBrightness(LightType.BLOCK, neighbourLight, x, y, z);
 
         return LegacyLightRules.packLightColor(sky, block, ambient);
     }
 
-    private int getBrightness(LightType type, int x, int y, int z) {
-        if (this.getBlockState(x, y, z).getBlock().usesNeighborLight()) {
+    private int getBrightness(LightType type, boolean neighbourLight, int x, int y, int z) {
+        if (neighbourLight) {
             return LegacyLightRules.neighbourLight((nx, ny, nz) -> this.getLight(type, nx, ny, nz), x, y, z);
         }
 

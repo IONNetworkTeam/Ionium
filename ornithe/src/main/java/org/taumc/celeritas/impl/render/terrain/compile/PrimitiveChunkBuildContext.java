@@ -32,6 +32,28 @@ public class PrimitiveChunkBuildContext extends ChunkBuildContext {
     public org.taumc.celeritas.impl.world.WorldSlice getWorldSlice() {
         return this.worldSlice;
     }
+
+    private final it.unimi.dsi.fastutil.objects.Reference2IntOpenHashMap<net.minecraft.block.Block> layerMasks = new it.unimi.dsi.fastutil.objects.Reference2IntOpenHashMap<>();
+
+    /^*
+     * The layers a block draws in, one bit per layer in ordinal order. Forge asks the block once per layer for
+     * every block of a section; the answer belongs to the block, so it is asked once per block type. The context
+     * is made anew whenever the renderer reloads, which is what a change of the graphics settings does.
+     ^/
+    public int layerMask(net.minecraft.block.Block block) {
+        int mask = this.layerMasks.getOrDefault(block, -1);
+        if (mask == -1) {
+            mask = 0;
+            var layers = org.taumc.celeritas.impl.compat.ForgeCompat.LAYERS;
+            for (int i = 0; i < layers.length; i++) {
+                if (org.taumc.celeritas.impl.compat.ForgeCompat.canRenderInLayer(block, layers[i])) {
+                    mask |= 1 << i;
+                }
+            }
+            this.layerMasks.put(block, mask);
+        }
+        return mask;
+    }
     *///?}
 
     public PrimitiveChunkBuildContext(World world, RenderPassConfiguration renderPassConfiguration) {
@@ -87,6 +109,13 @@ public class PrimitiveChunkBuildContext extends ChunkBuildContext {
     private void outputQuads(IntBuffer rawBuffer, ChunkVertexEncoder.Vertex[] celeritasVertices, int numQuads, ChunkBuildBuffers buffers, Material material, int[] winding) {
         int ptr = 0;
         var tracker = this.transparencyTracker;
+        //? if >=1.8 {
+        /*// The animated sprites a section shows are kept with it, so only those in view are animated.
+        var animated = ((org.taumc.celeritas.impl.render.texture.AnimatedSprites.Atlas) net.minecraft.client.Minecraft.getInstance().getBlocksAtlas()).celeritas$getAnimatedSprites();
+        boolean findSprites = !animated.isEmpty();
+        @SuppressWarnings("unchecked")
+        var animatedSprites = (java.util.Collection<Object>) ((org.embeddedt.embeddium.impl.render.chunk.data.MinecraftBuiltRenderSectionData<Object, ?>) buffers.getSectionContextBundle()).animatedSprites;
+        *///?}
         for (int quadIdx = 0; quadIdx < numQuads; quadIdx++) {
             float uSum = 0, vSum = 0;
             for (int vIdx = 0; vIdx < 4; vIdx++) {
@@ -116,6 +145,14 @@ public class PrimitiveChunkBuildContext extends ChunkBuildContext {
                 celeritasVertices[winding[vIdx]].trueNormal = trueNormal;
             }
             ModelQuadFacing facing = QuadUtil.findNormalFace(trueNormal);
+            //? if >=1.8 {
+            /*if (findSprites) {
+                var sprite = animated.find(uSum * 0.25F, vSum * 0.25F);
+                if (sprite != null) {
+                    animatedSprites.add(sprite);
+                }
+            }
+            *///?}
             // TODO implement render pass downgrading for 1.5+
             //? if <1.5 {
             // Pretend the atlas is 256x256 for the purposes of computing the sprite ID

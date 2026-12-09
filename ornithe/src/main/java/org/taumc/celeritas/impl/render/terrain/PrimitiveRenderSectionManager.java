@@ -111,12 +111,15 @@ public class PrimitiveRenderSectionManager extends RenderSectionManager {
     }
 
     //? if >=1.8 {
-    /*private void populateTileEntities(WorldChunk chunk, int sectionY) {
+    /*/^* Per block state id: 0 not looked at yet, 1 no block entity, 2 has one. Lives as long as this manager, which is made anew for every world. ^/
+    private final byte[] blockEntityStates = new byte[1 << 16];
+
+    private void populateTileEntities(WorldChunk chunk, int sectionY) {
         if (chunk.isEmpty()) {
             return;
         }
         var sections = chunk.getSections();
-        if (sectionY < 0 || sectionY > sections.length) {
+        if (sectionY < 0 || sectionY >= sections.length) {
             return;
         }
 
@@ -126,18 +129,28 @@ public class PrimitiveRenderSectionManager extends RenderSectionManager {
             return;
         }
 
+        // This runs on the render thread for every section that is meshed, so it reads the raw state ids and
+        // remembers per id whether the block has a block entity, instead of resolving 4096 block states.
+        byte[] known = this.blockEntityStates;
+        char[] ids = section.getBlockStates();
         int sectionBlockY = sectionY * 16;
         int chunkBlockX = chunk.chunkX * 16;
         int chunkBlockZ = chunk.chunkZ * 16;
-        for (int y = 0; y < 16; y++) {
-            for (int z = 0; z < 16; z++) {
-                for (int x = 0; x < 16; x++) {
-                    var block = section.getBlock(x, y, z);
-                    if (block.hasBlockEntity()) {
-                        var pos = new BlockPos(chunkBlockX + x, sectionBlockY + y, chunkBlockZ + z);
-                        chunk.getBlockEntity(pos, WorldChunk.BlockEntityCreationType.IMMEDIATE);
-                    }
-                }
+        for (int i = 0; i < ids.length; i++) {
+            int id = ids[i];
+            if (id == 0) {
+                continue;
+            }
+            byte hasBlockEntity = known[id];
+            if (hasBlockEntity == 0) {
+                var state = net.minecraft.block.Block.STATE_REGISTRY.get(id);
+                hasBlockEntity = (byte) (state != null && state.getBlock().hasBlockEntity() ? 2 : 1);
+                known[id] = hasBlockEntity;
+            }
+            if (hasBlockEntity == 2) {
+                // the section stores its blocks as y, z, x
+                var pos = new BlockPos(chunkBlockX + (i & 15), sectionBlockY + (i >> 8 & 15), chunkBlockZ + (i >> 4 & 15));
+                chunk.getBlockEntity(pos, WorldChunk.BlockEntityCreationType.IMMEDIATE);
             }
         }
     }
@@ -174,14 +187,23 @@ public class PrimitiveRenderSectionManager extends RenderSectionManager {
     }
 
     //? if >=1.8 {
-    /*/^*
+    /*@Override
+    protected org.embeddedt.embeddium.impl.render.chunk.lists.SectionTicker createSectionTicker() {
+        if (!org.taumc.celeritas.impl.IoniumConfig.ANIMATE_VISIBLE_ONLY) {
+            return null;
+        }
+        return new org.embeddedt.embeddium.impl.render.chunk.sprite.GenericSectionSpriteTicker<Object>(
+                sprite -> ((org.taumc.celeritas.impl.render.texture.AnimatedSprites.Sprite) sprite).celeritas$markActive());
+    }
+
+    /^*
      * Runs for every rebuild request and whenever a section is added or removed, so a chunk that unloads and
      * comes back within the cache lifetime is cloned afresh instead of meshed from the old chunk.
      ^/
     @Override
     protected void invalidateCachedSectionData(RenderSection section) {
         super.invalidateCachedSectionData(section);
-        this.sectionCache.invalidate(section.getChunkX(), section.getChunkY(), section.getChunkZ());
+        this.sectionCache.invalidateWithBiomes(section.getChunkX(), section.getChunkY(), section.getChunkZ());
     }
 
     @Override

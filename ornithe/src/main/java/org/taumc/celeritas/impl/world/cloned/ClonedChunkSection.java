@@ -23,7 +23,7 @@ import java.util.Map;
 /^*
  * A copy of one 16x16x16 chunk section taken on the render thread, so chunk meshing can read it from a worker
  * without racing the game. Holds the raw state ids and light nibbles (three array copies), the biomes of the chunk
- * column, and the block entities inside the section.
+ * column (one array shared by the sections of a column), and the block entities inside the section.
  ^/
 public class ClonedChunkSection {
     private static final int BLOCK_COUNT = 16 * 16 * 16;
@@ -50,7 +50,7 @@ public class ClonedChunkSection {
 
     private long lastUsedTimestamp = Long.MAX_VALUE;
 
-    ClonedChunkSection(World world, int x, int y, int z) {
+    ClonedChunkSection(World world, int x, int y, int z, Biome[] biomes) {
         this.sectionPos = new SectionPos(x, y, z);
 
         WorldChunk chunk = world.getChunkAt(x, z);
@@ -75,10 +75,9 @@ public class ClonedChunkSection {
             this.heightMap = null;
         }
 
-        this.biomes = new Biome[COLUMN_COUNT];
+        this.biomes = biomes;
         this.blockEntities = new Short2ObjectOpenHashMap<>();
 
-        this.populateBiomes(world, x, z);
         this.populateBlockEntities(chunk);
     }
 
@@ -100,7 +99,9 @@ public class ClonedChunkSection {
         return sections[y];
     }
 
-    private void populateBiomes(World world, int chunkX, int chunkZ) {
+    /^* Reads the biomes of a chunk column, indexed {@code z << 4 | x}. ^/
+    static Biome[] readBiomes(World world, int chunkX, int chunkZ) {
+        Biome[] biomes = new Biome[COLUMN_COUNT];
         BlockPos.Mutable pos = new BlockPos.Mutable();
         int blockX = chunkX << 4;
         int blockZ = chunkZ << 4;
@@ -108,9 +109,11 @@ public class ClonedChunkSection {
         for (int z = 0; z < 16; z++) {
             for (int x = 0; x < 16; x++) {
                 pos.set(blockX + x, 100, blockZ + z);
-                this.biomes[z << 4 | x] = world.getBiome(pos);
+                biomes[z << 4 | x] = world.getBiome(pos);
             }
         }
+
+        return biomes;
     }
 
     private void populateBlockEntities(WorldChunk chunk) {
@@ -173,6 +176,29 @@ public class ClonedChunkSection {
         }
 
         return nibble(nibbles, blockIndex(x, y, z));
+    }
+
+    /^*
+     * The light of a run of blocks along x, sky light in the high and block light in the low four bits, with the
+     * same rules as {@link #getLight}.
+     ^/
+    public void packLight(byte[] out, int at, int x, int y, int z, int count) {
+        if (this.heightMap != null) {
+            for (int i = 0; i < count; i++) {
+                int sky = this.dark ? 0 : LegacyLightRules.skyLightForEmptyColumn(this.sectionPos.minY() + y, this.heightMap[z << 4 | (x + i)]);
+                out[at + i] = (byte) (sky << 4);
+            }
+            return;
+        }
+
+        byte[] skyLight = this.skyLight, blockLight = this.blockLight;
+        int index = blockIndex(x, y, z);
+
+        for (int i = 0; i < count; i++) {
+            int sky = skyLight == null ? 0 : nibble(skyLight, index + i);
+            int block = blockLight == null ? 0 : nibble(blockLight, index + i);
+            out[at + i] = (byte) (sky << 4 | block);
+        }
     }
 
     public Biome getBiome(int x, int z) {
