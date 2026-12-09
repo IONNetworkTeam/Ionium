@@ -45,6 +45,9 @@ public final class IoniumConfig {
             "Light blocks the way vanilla does instead of with the Forge light pipeline, which makes chunks",
             "build about twice as fast. Forge shades a few partial blocks and plants slightly differently;",
             "turn this off to get that look back.");
+    public static boolean CONSTANT_SKY = option("constantSky", true, () -> IoniumConfig.CONSTANT_SKY,
+            "Show the same sky at every height. Without this 1.8 darkens the sky and the fog when you are low",
+            "in the world and paints the lower half of the sky black below sea level.");
 
     static {
         if (!isComplete()) {

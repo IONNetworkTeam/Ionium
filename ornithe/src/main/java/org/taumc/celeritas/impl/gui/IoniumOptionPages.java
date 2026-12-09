@@ -33,6 +33,7 @@ public class IoniumOptionPages {
     private static final OptionIdentifier<Void> PAGE_IONIUM = OptionIdentifier.create(Celeritas.MODID, "ionium");
     private static final OptionIdentifier<Void> GROUP_ENTITIES = OptionIdentifier.create(Celeritas.MODID, "ionium_entities");
     private static final OptionIdentifier<Void> GROUP_TEXT = OptionIdentifier.create(Celeritas.MODID, "ionium_text");
+    private static final OptionIdentifier<Void> GROUP_SKY = OptionIdentifier.create(Celeritas.MODID, "ionium_sky");
     private static final OptionIdentifier<Void> GROUP_CHUNKS = OptionIdentifier.create(Celeritas.MODID, "ionium_chunks");
 
     public static OptionPage general() {
@@ -213,6 +214,11 @@ public class IoniumOptionPages {
                 .add(toggle("vanilla_chunk_lighting", OptionImpact.HIGH, (value) -> IoniumConfig.VANILLA_CHUNK_LIGHTING = value, () -> IoniumConfig.VANILLA_CHUNK_LIGHTING)
                         .setFlags(OptionFlag.REQUIRES_RENDERER_RELOAD)
                         .build())
+                .build());
+
+        groups.add(OptionGroup.createBuilder()
+                .setId(GROUP_SKY)
+                .add(toggle("constant_sky", OptionImpact.LOW, (value) -> IoniumConfig.CONSTANT_SKY = value, () -> IoniumConfig.CONSTANT_SKY).build())
                 .build());
 
         return new OptionPage(PAGE_IONIUM, TextComponent.literal(Celeritas.NAME), List.copyOf(groups));
