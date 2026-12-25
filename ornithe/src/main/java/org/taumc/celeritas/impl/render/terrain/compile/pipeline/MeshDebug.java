@@ -15,6 +15,37 @@ public final class MeshDebug {
     private static final AtomicLong VANILLA_NANOS = new AtomicLong(), VANILLA_COUNT = new AtomicLong();
     private static final AtomicLong NEXT_REPORT = new AtomicLong(500);
 
+    // -Dionium.debug.fluidVerify=true draws every water and lava block with the vanilla liquid renderer and compares
+    // the vertices of the fluid renderer of Ionium with it, bit for bit, and prints the count now and then.
+    public static final boolean FLUID_VERIFY = Boolean.getBoolean("ionium.debug.fluidVerify");
+
+    private static final ThreadLocal<int[]> FLUID_SCRATCH = ThreadLocal.withInitial(() -> new int[7 * 4 * 16]);
+    private static final AtomicLong FLUID_BLOCKS = new AtomicLong(), FLUID_DIFFERENT = new AtomicLong();
+
+    public static int[] fluidScratch() {
+        return FLUID_SCRATCH.get();
+    }
+
+    public static void compareFluid(int[] ours, int ourInts, java.nio.IntBuffer vanilla, int vanillaVertices, int x, int y, int z) {
+        boolean same = ourInts == vanillaVertices * 7;
+        int firstDifference = -1;
+        for (int i = 0; same && i < ourInts; i++) {
+            if (ours[i] != vanilla.get(i)) {
+                same = false;
+                firstDifference = i;
+            }
+        }
+        long blocks = FLUID_BLOCKS.incrementAndGet();
+        if (!same && FLUID_DIFFERENT.incrementAndGet() <= 20) {
+            System.out.println("[Ionium] liquid differs at " + x + " " + y + " " + z + ": " + ourInts / 7 + " vertices against "
+                    + vanillaVertices + (firstDifference < 0 ? "" : ", first at vertex " + firstDifference / 7 + " value " + firstDifference % 7
+                    + " (" + Integer.toHexString(ours[firstDifference]) + " against " + Integer.toHexString(vanilla.get(firstDifference)) + ")"));
+        }
+        if (blocks % 5000 == 0) {
+            System.out.println("[Ionium] liquid blocks drawn both ways: " + blocks + ", different: " + FLUID_DIFFERENT.get());
+        }
+    }
+
     private MeshDebug() {
     }
 

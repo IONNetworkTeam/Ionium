@@ -98,12 +98,13 @@ public class ChunkBuilderMeshingTask extends ChunkBuilderTask<ChunkBuildOutput> 
         var currentLayer = ForgeCompat.LAYERS[0];
         ForgeCompat.setRenderLayer(currentLayer);
         long meshStart = org.taumc.celeritas.impl.render.terrain.compile.pipeline.MeshDebug.ENABLED ? System.nanoTime() : 0L;
+        var fluidRenderer = buildContext.fluidRenderer;
         if (fastBlocks) {
             @SuppressWarnings("unchecked")
             var sectionSprites = (java.util.Collection<Object>) (java.util.Collection<?>) renderData.animatedSprites;
-            blockRenderer.prepare(region, minX, minY, minZ,
-                    ((org.taumc.celeritas.impl.render.texture.AnimatedSprites.Atlas) net.minecraft.client.Minecraft.getInstance().getBlocksAtlas()).celeritas$getAnimatedSprites(),
-                    sectionSprites);
+            var animatedSprites = ((org.taumc.celeritas.impl.render.texture.AnimatedSprites.Atlas) net.minecraft.client.Minecraft.getInstance().getBlocksAtlas()).celeritas$getAnimatedSprites();
+            blockRenderer.prepare(region, minX, minY, minZ, animatedSprites, sectionSprites);
+            fluidRenderer.prepare(region, minX, minY, minZ, animatedSprites, sectionSprites);
         }
         *///?}
 
@@ -208,6 +209,25 @@ public class ChunkBuilderMeshingTask extends ChunkBuilderTask<ChunkBuildOutput> 
                                 blockRenderer.render(blockState, blockPos, buffers, materials[pass.ordinal()]);
                                 continue;
                             }
+                            if (fastBlocks && (info & PrimitiveChunkBuildContext.INFO_LIQUID) != 0) {
+                                if (!org.taumc.celeritas.impl.render.terrain.compile.pipeline.MeshDebug.FLUID_VERIFY) {
+                                    fluidRenderer.render(blockState, blockPos, buffers, materials[pass.ordinal()]);
+                                    continue;
+                                }
+                                // Self check: our vertices are only recorded, vanilla draws, and the two are compared
+                                fluidRenderer.captureInto(org.taumc.celeritas.impl.render.terrain.compile.pipeline.MeshDebug.fluidScratch());
+                                fluidRenderer.render(blockState, blockPos, buffers, materials[pass.ordinal()]);
+                                tesselator.begin(GL11C.GL_QUADS, com.mojang.blaze3d.vertex.DefaultVertexFormat.BLOCK);
+                                renderBlocks.tessellate(blockState, blockPos, region, tesselator);
+                                tesselator.end();
+                                org.taumc.celeritas.impl.render.terrain.compile.pipeline.MeshDebug.compareFluid(
+                                        org.taumc.celeritas.impl.render.terrain.compile.pipeline.MeshDebug.fluidScratch(), fluidRenderer.captured(),
+                                        tesselator.getBuffer().asIntBuffer(), tesselator.getVertexCount(), blockPos.getX(), blockPos.getY(), blockPos.getZ());
+                                fluidRenderer.captureInto(null);
+                                buildContext.copyRawBuffer(tesselator.getBuffer().asIntBuffer(), tesselator.getVertexCount(), buffers, materials[pass.ordinal()]);
+                                tesselator.clear();
+                                continue;
+                            }
                             tesselator.begin(GL11C.GL_QUADS, com.mojang.blaze3d.vertex.DefaultVertexFormat.BLOCK);
                             renderBlocks.tessellate(blockState, blockPos, region, tesselator);
                             tesselator.end();
@@ -233,6 +253,8 @@ public class ChunkBuilderMeshingTask extends ChunkBuilderTask<ChunkBuildOutput> 
             //? if >=1.8 {
             /*ForgeCompat.setRenderLayer(null);
             blockRenderer.finish();
+            fluidRenderer.captureInto(null);
+            fluidRenderer.finish();
             region.reset();
             if (org.taumc.celeritas.impl.render.terrain.compile.pipeline.MeshDebug.ENABLED) {
                 org.taumc.celeritas.impl.render.terrain.compile.pipeline.MeshDebug.record(fastBlocks, System.nanoTime() - meshStart);

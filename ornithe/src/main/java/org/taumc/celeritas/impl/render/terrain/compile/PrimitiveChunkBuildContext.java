@@ -37,6 +37,10 @@ public class PrimitiveChunkBuildContext extends ChunkBuildContext {
     public final org.taumc.celeritas.impl.render.terrain.compile.pipeline.IoniumBlockRenderer blockRenderer =
             new org.taumc.celeritas.impl.render.terrain.compile.pipeline.IoniumBlockRenderer();
 
+    /^* Draws water and lava straight into the chunk buffers, under the same switch. ^/
+    public final org.taumc.celeritas.impl.render.terrain.compile.pipeline.IoniumFluidRenderer fluidRenderer =
+            new org.taumc.celeritas.impl.render.terrain.compile.pipeline.IoniumFluidRenderer();
+
     private final it.unimi.dsi.fastutil.objects.Reference2IntOpenHashMap<net.minecraft.block.Block> layerMasks = new it.unimi.dsi.fastutil.objects.Reference2IntOpenHashMap<>();
 
     /^*
