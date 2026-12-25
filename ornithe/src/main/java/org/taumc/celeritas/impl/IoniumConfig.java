@@ -49,6 +49,10 @@ public final class IoniumConfig {
             "Light blocks the way vanilla does instead of with the Forge light pipeline, which makes chunks",
             "build about twice as fast. Forge shades a few partial blocks and plants slightly differently;",
             "turn this off to get that look back.");
+    public static boolean FAST_BLOCK_RENDERER = option("fastBlockRenderer", true, () -> IoniumConfig.FAST_BLOCK_RENDERER,
+            "Build the blocks of a chunk with the block renderer of Ionium, which makes chunks build faster.",
+            "Turn this off when blocks are missing or look wrong, or when a mod changes how block models",
+            "are drawn. No effect when vanillaChunkLighting is off.");
     public static boolean BULK_BLOCK_UPDATES = option("bulkBlockUpdates", true, () -> IoniumConfig.BULK_BLOCK_UPDATES,
             "Light the blocks a server changes in large numbers (a pasted schematic) once at the end instead of",
             "after every block, which froze the game for up to a minute. Turn this off when light looks wrong",

@@ -215,6 +215,9 @@ public class IoniumOptionPages {
                 .add(toggle("vanilla_chunk_lighting", OptionImpact.HIGH, (value) -> IoniumConfig.VANILLA_CHUNK_LIGHTING = value, () -> IoniumConfig.VANILLA_CHUNK_LIGHTING)
                         .setFlags(OptionFlag.REQUIRES_RENDERER_RELOAD)
                         .build())
+                .add(toggle("fast_block_renderer", OptionImpact.HIGH, (value) -> IoniumConfig.FAST_BLOCK_RENDERER = value, () -> IoniumConfig.FAST_BLOCK_RENDERER)
+                        .setFlags(OptionFlag.REQUIRES_RENDERER_RELOAD)
+                        .build())
                 .add(toggle("bulk_block_updates", OptionImpact.HIGH, (value) -> IoniumConfig.BULK_BLOCK_UPDATES = value, () -> IoniumConfig.BULK_BLOCK_UPDATES).build())
                 .build());
 

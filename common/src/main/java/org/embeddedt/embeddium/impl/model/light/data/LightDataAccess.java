@@ -16,7 +16,7 @@ import java.util.Arrays;
  * - BL: World block light, encoded as a 4-bit unsigned integer
  * - SL: World sky light, encoded as a 4-bit unsigned integer
  * - LU: Block luminance, encoded as a 4-bit unsigned integer
- * - AO: Ambient occlusion, floating point value in the range of 0.0..1.0 encoded as a 16-bit unsigned integer with 12-bit precision
+ * - AO: Ambient occlusion, floating point value in the range of 0.0..1.0 encoded as a 16-bit unsigned integer
  * - EM: Emissive test, true if block uses emissive lighting
  * - OP: Block opacity test, true if opaque
  * - FO: Full cube opacity test, true if opaque full cube
@@ -107,13 +107,14 @@ public abstract class LightDataAccess {
     }
 
     public static int packAO(float ao) {
-        int aoi = (int) (ao * 4096.0f);
+        // 65535 steps, so that the two values vanilla blocks have, 0.2 and 1.0, come back out exactly
+        int aoi = (int) (ao * 65535.0f + 0.5f);
         return (aoi & 0xFFFF) << 12;
     }
 
     public static float unpackAO(int word) {
         int aoi = (word >>> 12) & 0xFFFF;
-        return aoi * (1.0f / 4096.0f);
+        return aoi / 65535.0f;
     }
 
     public static int packEM(boolean emissive) {

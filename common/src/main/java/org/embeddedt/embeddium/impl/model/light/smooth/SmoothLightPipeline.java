@@ -67,7 +67,21 @@ public class SmoothLightPipeline implements LightPipeline {
 
     private float lastAo, lastBl, lastSl;
 
+    /**
+     * Whether face data is computed without the corrections, as vanilla 1.8 does.
+     */
+    private final boolean legacy;
+
     public SmoothLightPipeline(LightDataAccess cache, DiffuseProvider diffuseProvider, boolean useQuadNormalsForShading) {
+        this(cache, diffuseProvider, useQuadNormalsForShading, false);
+    }
+
+    /**
+     * @param legacy True to compute the light of a face the way the vanilla renderer of 1.8 does, without the
+     *               corrections listed above; see {@link AoFaceData#initLightData}
+     */
+    public SmoothLightPipeline(LightDataAccess cache, DiffuseProvider diffuseProvider, boolean useQuadNormalsForShading, boolean legacy) {
+        this.legacy = legacy;
         this.lightCache = cache;
 
         for (int i = 0; i < this.cachedFaceData.length; i++) {
@@ -307,7 +321,7 @@ public class SmoothLightPipeline implements LightPipeline {
         AoFaceData data = this.cachedFaceData[offset ? face.ordinal() : face.ordinal() + 6];
 
         if (!data.hasLightData()) {
-            data.initLightData(this.lightCache, x, y, z, face, offset);
+            data.initLightData(this.lightCache, x, y, z, face, offset, this.legacy);
         }
 
         return data;

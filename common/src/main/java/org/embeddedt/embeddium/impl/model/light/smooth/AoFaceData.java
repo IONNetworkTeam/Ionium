@@ -15,6 +15,16 @@ class AoFaceData {
     private int flags;
 
     public void initLightData(LightDataAccess cache, int x, int y, int z, ModelQuadFacing direction, boolean offset) {
+        this.initLightData(cache, x, y, z, direction, offset, false);
+    }
+
+    /**
+     * @param legacy True to leave out the corrections and compute what the vanilla renderer of 1.8 computes: whether
+     *               a corner is closed off is asked of the blocks one step further out along the face, the middle of
+     *               a face that lies inside its block is lit from the neighbour unless that is a full opaque cube,
+     *               and a dark sample takes the light of the middle of the face.
+     */
+    public void initLightData(LightDataAccess cache, int x, int y, int z, ModelQuadFacing direction, boolean offset, boolean legacy) {
         final int adjX;
         final int adjY;
         final int adjZ;
@@ -34,7 +44,12 @@ class AoFaceData {
         final int calm;
         final boolean caem;
 
-        if (offset && unpackFO(adjWord)) {
+        if (legacy) {
+            final int faceWord = offset ? adjWord : cache.get(x, y, z, direction);
+            final int word = offset || !unpackFO(faceWord) ? faceWord : adjWord;
+            calm = getLightmap(word);
+            caem = unpackEM(word);
+        } else if (offset && unpackFO(adjWord)) {
             final int originWord = cache.get(x, y, z);
             calm = getLightmap(originWord);
             caem = unpackEM(originWord);
@@ -50,25 +65,25 @@ class AoFaceData {
         final int e0 = cache.get(adjX, adjY, adjZ, faces[0]);
         final int e0lm = getLightmap(e0);
         final float e0ao = unpackAO(e0);
-        final boolean e0op = unpackOP(e0);
+        final boolean e0op = unpackOP(legacy ? cache.get(adjX, adjY, adjZ, faces[0], direction) : e0);
         final boolean e0em = unpackEM(e0);
 
         final int e1 = cache.get(adjX, adjY, adjZ, faces[1]);
         final int e1lm = getLightmap(e1);
         final float e1ao = unpackAO(e1);
-        final boolean e1op = unpackOP(e1);
+        final boolean e1op = unpackOP(legacy ? cache.get(adjX, adjY, adjZ, faces[1], direction) : e1);
         final boolean e1em = unpackEM(e1);
 
         final int e2 = cache.get(adjX, adjY, adjZ, faces[2]);
         final int e2lm = getLightmap(e2);
         final float e2ao = unpackAO(e2);
-        final boolean e2op = unpackOP(e2);
+        final boolean e2op = unpackOP(legacy ? cache.get(adjX, adjY, adjZ, faces[2], direction) : e2);
         final boolean e2em = unpackEM(e2);
 
         final int e3 = cache.get(adjX, adjY, adjZ, faces[3]);
         final int e3lm = getLightmap(e3);
         final float e3ao = unpackAO(e3);
-        final boolean e3op = unpackOP(e3);
+        final boolean e3op = unpackOP(legacy ? cache.get(adjX, adjY, adjZ, faces[3], direction) : e3);
         final boolean e3em = unpackEM(e3);
 
         // If neither edge of a corner is occluded, then use the light
@@ -141,10 +156,17 @@ class AoFaceData {
         ao[3] = (e3ao + e1ao + c3ao + caao) * 0.25f;
 
         int[] cb = this.lm;
-        cb[0] = calculateCornerBrightness(e3lm, e0lm, c1lm, calm, e3em, e0em, c1em, caem);
-        cb[1] = calculateCornerBrightness(e2lm, e0lm, c0lm, calm, e2em, e0em, c0em, caem);
-        cb[2] = calculateCornerBrightness(e2lm, e1lm, c2lm, calm, e2em, e1em, c2em, caem);
-        cb[3] = calculateCornerBrightness(e3lm, e1lm, c3lm, calm, e3em, e1em, c3em, caem);
+        if (legacy) {
+            cb[0] = calculateLegacyCornerBrightness(e3lm, e0lm, c1lm, calm);
+            cb[1] = calculateLegacyCornerBrightness(e2lm, e0lm, c0lm, calm);
+            cb[2] = calculateLegacyCornerBrightness(e2lm, e1lm, c2lm, calm);
+            cb[3] = calculateLegacyCornerBrightness(e3lm, e1lm, c3lm, calm);
+        } else {
+            cb[0] = calculateCornerBrightness(e3lm, e0lm, c1lm, calm, e3em, e0em, c1em, caem);
+            cb[1] = calculateCornerBrightness(e2lm, e0lm, c0lm, calm, e2em, e0em, c0em, caem);
+            cb[2] = calculateCornerBrightness(e2lm, e1lm, c2lm, calm, e2em, e1em, c2em, caem);
+            cb[3] = calculateCornerBrightness(e3lm, e1lm, c3lm, calm, e3em, e1em, c3em, caem);
+        }
 
         this.flags |= AoCompletionFlags.HAS_LIGHT_DATA;
     }
@@ -195,6 +217,20 @@ class AoFaceData {
 
     private static float unpackBlockLight(int i) {
         return i & 0xFF;
+    }
+
+    /** The vanilla 1.8 average: a sample without light takes the light of the middle of the face. */
+    private static int calculateLegacyCornerBrightness(int a, int b, int c, int d) {
+        if (a == 0) {
+            a = d;
+        }
+        if (b == 0) {
+            b = d;
+        }
+        if (c == 0) {
+            c = d;
+        }
+        return ((a + b + c + d) >> 2) & 0xFF00FF;
     }
 
     private static int calculateCornerBrightness(int a, int b, int c, int d, boolean aem, boolean bem, boolean cem, boolean dem) {

@@ -48,6 +48,7 @@ The Ionium page has a switch for each thing Ionium does beyond terrain. They app
 | Animate Only Visible Textures | Only animates water, lava, fire and so on while they're on screen |
 | Fast Particles | Looks up particle light once per tick, writes particles in one go and skips the ones outside the view |
 | Vanilla Chunk Lighting | Lights chunks the vanilla way instead of with the Forge light pipeline, about twice as fast |
+| Fast Block Renderer | Builds the blocks of a chunk with the block renderer of Ionium, so chunks load faster |
 
 ## If something looks wrong
 

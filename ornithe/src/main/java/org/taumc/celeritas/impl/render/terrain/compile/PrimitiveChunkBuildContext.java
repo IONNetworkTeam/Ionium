@@ -33,6 +33,10 @@ public class PrimitiveChunkBuildContext extends ChunkBuildContext {
         return this.worldSlice;
     }
 
+    /^* Draws block models straight into the chunk buffers; see the fastBlockRenderer switch. ^/
+    public final org.taumc.celeritas.impl.render.terrain.compile.pipeline.IoniumBlockRenderer blockRenderer =
+            new org.taumc.celeritas.impl.render.terrain.compile.pipeline.IoniumBlockRenderer();
+
     private final it.unimi.dsi.fastutil.objects.Reference2IntOpenHashMap<net.minecraft.block.Block> layerMasks = new it.unimi.dsi.fastutil.objects.Reference2IntOpenHashMap<>();
 
     /^*
@@ -53,6 +57,34 @@ public class PrimitiveChunkBuildContext extends ChunkBuildContext {
             this.layerMasks.put(block, mask);
         }
         return mask;
+    }
+
+    public static final int INFO_LAYERS = 15, INFO_BLOCK_ENTITY = 16, INFO_MODEL = 32, INFO_OPAQUE = 64;
+
+    private final it.unimi.dsi.fastutil.objects.Reference2IntOpenHashMap<net.minecraft.block.state.BlockState> stateInfos = new it.unimi.dsi.fastutil.objects.Reference2IntOpenHashMap<>();
+
+    /^*
+     * What the meshing loop wants to know about a block state, asked once per state instead of once per block: the
+     * layers it draws in (INFO_LAYERS), whether it can have a block entity, which Forge decides per state, whether
+     * it is drawn from a block model and whether it is a full cube that hides what is behind it.
+     ^/
+    public int stateInfo(net.minecraft.block.state.BlockState state) {
+        int info = this.stateInfos.getOrDefault(state, -1);
+        if (info == -1) {
+            net.minecraft.block.Block block = state.getBlock();
+            info = this.layerMask(block);
+            if (org.taumc.celeritas.impl.compat.ForgeCompat.hasBlockEntity(block, state)) {
+                info |= INFO_BLOCK_ENTITY;
+            }
+            if (block.getRenderType() == 3) {
+                info |= INFO_MODEL;
+            }
+            if (block.isOpaqueCube()) {
+                info |= INFO_OPAQUE;
+            }
+            this.stateInfos.put(state, info);
+        }
+        return info;
     }
     *///?}
 
