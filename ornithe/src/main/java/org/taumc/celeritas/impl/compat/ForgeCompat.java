@@ -7,6 +7,10 @@ import net.minecraft.block.entity.BlockEntity;
 import net.minecraft.block.state.BlockState;
 import net.minecraft.client.render.block.BlockLayer;
 import net.minecraft.entity.Entity;
+import net.minecraft.util.math.BlockPos;
+import net.minecraft.util.math.Direction;
+import net.minecraft.world.WorldView;
+import net.minecraft.world.biome.Biome;
 
 import java.lang.invoke.MethodHandle;
 import java.lang.invoke.MethodHandles;
@@ -30,10 +34,13 @@ public final class ForgeCompat {
     private static final MethodHandle HAS_TILE_ENTITY;
     private static final MethodHandle ENTITY_SHOULD_RENDER_IN_PASS;
     private static final MethodHandle BLOCK_ENTITY_SHOULD_RENDER_IN_PASS;
+    private static final MethodHandle IS_SIDE_SOLID;
+    private static final MethodHandle GET_WATER_COLOR_MULTIPLIER;
+    private static final MethodHandle LIGHT_PIPELINE_ENABLED;
 
     static {
         MethodHandle getRenderPass = null, setRenderLayer = null, canRenderInLayer = null, hasTileEntity = null,
-                entityInPass = null, blockEntityInPass = null;
+                entityInPass = null, blockEntityInPass = null, isSideSolid = null, waterColor = null, lightPipeline = null;
         boolean present = false;
 
         try {
@@ -48,6 +55,10 @@ public final class ForgeCompat {
             hasTileEntity = lookup.findVirtual(Block.class, "hasTileEntity", MethodType.methodType(boolean.class, BlockState.class));
             entityInPass = lookup.findVirtual(Entity.class, "shouldRenderInPass", MethodType.methodType(boolean.class, int.class));
             blockEntityInPass = lookup.findVirtual(BlockEntity.class, "shouldRenderInPass", MethodType.methodType(boolean.class, int.class));
+            isSideSolid = lookup.findVirtual(Block.class, "isSideSolid", MethodType.methodType(boolean.class, WorldView.class, BlockPos.class, Direction.class));
+            waterColor = lookup.findVirtual(Biome.class, "getWaterColorMultiplier", MethodType.methodType(int.class));
+            Class<?> forgeModContainer = Class.forName("net.minecraftforge.common.ForgeModContainer", false, loader);
+            lightPipeline = lookup.findStaticGetter(forgeModContainer, "forgeLightPipelineEnabled", boolean.class);
             present = true;
         } catch (ClassNotFoundException e) {
             // not running on Forge
@@ -62,6 +73,9 @@ public final class ForgeCompat {
         HAS_TILE_ENTITY = hasTileEntity;
         ENTITY_SHOULD_RENDER_IN_PASS = entityInPass;
         BLOCK_ENTITY_SHOULD_RENDER_IN_PASS = blockEntityInPass;
+        IS_SIDE_SOLID = isSideSolid;
+        GET_WATER_COLOR_MULTIPLIER = waterColor;
+        LIGHT_PIPELINE_ENABLED = lightPipeline;
     }
 
     private ForgeCompat() {
@@ -135,6 +149,42 @@ public final class ForgeCompat {
         }
         try {
             return (boolean) BLOCK_ENTITY_SHOULD_RENDER_IN_PASS.invokeExact(blockEntity, pass);
+        } catch (Throwable t) {
+            throw rethrow(t);
+        }
+    }
+
+    /^* Forge asks blocks whether a side is solid; vanilla only knows opaque cubes. ^/
+    public static boolean isSideSolid(Block block, WorldView world, BlockPos pos, Direction side) {
+        if (!PRESENT) {
+            return block.isOpaqueCube();
+        }
+        try {
+            return (boolean) IS_SIDE_SOLID.invokeExact(block, world, pos, side);
+        } catch (Throwable t) {
+            throw rethrow(t);
+        }
+    }
+
+    /^* Forge routes the water colour through a biome method that fires its colour event; vanilla reads the field. ^/
+    public static int getWaterColor(Biome biome) {
+        if (!PRESENT) {
+            return biome.waterColor;
+        }
+        try {
+            return (int) GET_WATER_COLOR_MULTIPLIER.invokeExact(biome);
+        } catch (Throwable t) {
+            throw rethrow(t);
+        }
+    }
+
+    /^* The Forge setting that sends block models through its light pipeline. ^/
+    public static boolean isLightPipelineEnabled() {
+        if (!PRESENT) {
+            return false;
+        }
+        try {
+            return (boolean) LIGHT_PIPELINE_ENABLED.invokeExact();
         } catch (Throwable t) {
             throw rethrow(t);
         }

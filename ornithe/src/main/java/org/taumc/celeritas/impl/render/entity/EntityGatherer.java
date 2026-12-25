@@ -21,6 +21,11 @@ public class EntityGatherer {
     private final List<Entity>[] entityLists;
     private final Consumer<Entity> addEntity;
 
+    private final List<WorldChunk> entityChunks = new ArrayList<>();
+    private long lastTick = Long.MIN_VALUE;
+    private ClientWorld lastWorld;
+    private int lastChunkCount = -1;
+
     @SuppressWarnings("unchecked")
     public EntityGatherer() {
         this.entityLists = new List[NUM_PASSES];
@@ -56,11 +61,26 @@ public class EntityGatherer {
         // added to the main loadedEntityList.
         if (world.getChunkSource() instanceof ClientChunkCacheAccessor provider) {
             var loadedChunks = provider.getAllChunks();
-            for (WorldChunk chunk : loadedChunks) {
-                if (!((WorldChunkAccessor)chunk).getHasEntities()) {
-                    continue;
+            // Which chunks hold entities only changes when entities move between chunks, on a tick, or when one is
+            // added to a chunk that had none. Walking every loaded chunk to ask is several hundred cache misses
+            // per frame, so the chunks with entities are looked up once per tick; an entity that appears in a
+            // chunk without entities between two ticks is drawn from the next tick on.
+            long tick = world.getTime();
+            List<WorldChunk> entityChunks = this.entityChunks;
+            if (tick != this.lastTick || world != this.lastWorld || loadedChunks.size() != this.lastChunkCount) {
+                this.lastTick = tick;
+                this.lastWorld = world;
+                this.lastChunkCount = loadedChunks.size();
+                entityChunks.clear();
+                for (int i = 0, count = loadedChunks.size(); i < count; i++) {
+                    WorldChunk chunk = loadedChunks.get(i);
+                    if (((WorldChunkAccessor)chunk).getHasEntities()) {
+                        entityChunks.add(chunk);
+                    }
                 }
-                TypeInstanceMultiMap<Entity>[] entityMaps = chunk.getEntities();
+            }
+            for (int i = 0, count = entityChunks.size(); i < count; i++) {
+                TypeInstanceMultiMap<Entity>[] entityMaps = entityChunks.get(i).getEntities();
                 for (TypeInstanceMultiMap<Entity> map : entityMaps) {
                     map.forEach(addEntity);
                 }

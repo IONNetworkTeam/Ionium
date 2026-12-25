@@ -5,7 +5,6 @@ import it.unimi.dsi.fastutil.ints.IntPriorityQueue;
 import org.joml.Vector3i;
 import org.taumc.celeritas.impl.render.util.Direction;
 
-import java.util.BitSet;
 import java.util.EnumSet;
 import java.util.Set;
 
@@ -20,7 +19,8 @@ public class ChunkOcclusionDataBuilder {
 
     private static final Direction[] DIRECTIONS = Direction.values();
 
-    private final BitSet closed = new BitSet(4096);
+    // One bit per block of the section. Plain longs: marking a block is done for every solid block of every section.
+    private final long[] closed = new long[64];
     private static final int[] EDGE_POINTS = new int[1352];
 
     static {
@@ -39,13 +39,21 @@ public class ChunkOcclusionDataBuilder {
     private int openCount = 4096;
 
     public void markClosed(Vector3i pos) {
-        this.closed.set(pack(pos), true);
+        this.close(pack(pos));
         --this.openCount;
     }
 
     public void markClosed(int x, int y, int z) {
-        this.closed.set(pack(x, y, z), true);
+        this.close(pack(x, y, z));
         --this.openCount;
+    }
+
+    private void close(int index) {
+        this.closed[index >> 6] |= 1L << index;
+    }
+
+    private boolean isClosed(int index) {
+        return (this.closed[index >> 6] & 1L << index) != 0;
     }
 
     private static int pack(Vector3i pos) {
@@ -64,7 +72,7 @@ public class ChunkOcclusionDataBuilder {
             lv.fill(false);
         } else {
             for(int i : EDGE_POINTS) {
-                if (!this.closed.get(i)) {
+                if (!this.isClosed(i)) {
                     lv.addOpenEdgeFaces(this.getOpenFaces(i));
                 }
             }
@@ -77,7 +85,7 @@ public class ChunkOcclusionDataBuilder {
         final Set<Direction> set = EnumSet.noneOf(Direction.class);
         final IntPriorityQueue intPriorityQueue = new IntArrayFIFOQueue();
         intPriorityQueue.enqueue(pos);
-        this.closed.set(pos, true);
+        this.close(pos);
 
         while(!intPriorityQueue.isEmpty()) {
             final int j = intPriorityQueue.dequeueInt();
@@ -85,8 +93,8 @@ public class ChunkOcclusionDataBuilder {
 
             for(Direction lv : DIRECTIONS) {
                 final int k = this.offset(j, lv);
-                if (k >= 0 && !this.closed.get(k)) {
-                    this.closed.set(k, true);
+                if (k >= 0 && !this.isClosed(k)) {
+                    this.close(k);
                     intPriorityQueue.enqueue(k);
                 }
             }

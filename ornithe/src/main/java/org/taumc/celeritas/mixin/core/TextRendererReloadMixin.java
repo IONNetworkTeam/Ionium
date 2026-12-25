@@ -15,6 +15,7 @@ public class TextRendererReloadMixin {
     @Inject(method = "reload", at = @At("RETURN"))
     private void celeritas$invalidateSignText(ResourceManager resourceManager, CallbackInfo ci) {
         SignTextCache.invalidateFonts();
+        ((org.taumc.celeritas.impl.render.text.GlyphBatchHolder) this).celeritas$getTextCache().clear();
     }
 }
 *///?}

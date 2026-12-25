@@ -6,6 +6,7 @@ import net.minecraft.client.render.TextRenderer;
 import net.minecraft.client.render.texture.TextureManager;
 import net.minecraft.resource.Identifier;
 import org.spongepowered.asm.mixin.Mixin;
+import org.spongepowered.asm.mixin.Shadow;
 import org.spongepowered.asm.mixin.Unique;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
@@ -14,6 +15,7 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 import org.taumc.celeritas.impl.render.text.GlyphBatch;
 import org.taumc.celeritas.impl.render.text.GlyphBatchHolder;
+import org.taumc.celeritas.impl.render.text.TextVboCache;
 
 /^*
  * Batches the glyphs of each text layer into one draw call (see {@link GlyphBatch}). The vanilla methods keep
@@ -34,14 +36,69 @@ public class TextRendererMixin implements GlyphBatchHolder {
         return this.celeritas$glyphs;
     }
 
-    @Inject(method = "drawLayer(Ljava/lang/String;Z)V", at = @At("HEAD"))
+    @Unique
+    private final TextVboCache celeritas$textCache = new TextVboCache();
+
+    @Shadow
+    private float x;
+
+    @Shadow
+    private float y;
+
+    @Shadow
+    private boolean unicode;
+
+    @Shadow
+    private float r;
+
+    @Shadow
+    private float g;
+
+    @Shadow
+    private float b;
+
+    @Shadow
+    private float a;
+
+    @Override
+    public TextVboCache celeritas$getTextCache() {
+        return this.celeritas$textCache;
+    }
+
+    @Inject(method = "drawLayer(Ljava/lang/String;Z)V", at = @At("HEAD"), cancellable = true)
     private void celeritas$beginLayer(String text, boolean shadow, CallbackInfo ci) {
+        // Text seen before is drawn from its vertex buffer; text seen for the second time is recorded while
+        // vanilla draws it (see TextVboCache).
+        TextVboCache cache = this.celeritas$textCache;
+        // Only for the vanilla class: a subclass may draw its glyphs in ways the cache does not see.
+        TextVboCache.Entry entry = (Object) this.getClass() == TextRenderer.class
+                ? cache.lookup(text, shadow, this.unicode, this.r, this.g, this.b, this.a) : null;
+        if (entry != null) {
+            if (entry.isReady()) {
+                if (!cache.addToGroup(entry, this.x, this.y)) {
+                    cache.draw(entry, this.x, this.y);
+                }
+                this.x += entry.advance();
+                ci.cancel();
+                return;
+            }
+            if (entry.wantsCapture()) {
+                cache.beginCapture(entry, this.x, this.y);
+                this.celeritas$glyphs.setSink(cache);
+            }
+        }
+        cache.groupMiss();
         this.celeritas$glyphs.begin();
     }
 
     @Inject(method = "drawLayer(Ljava/lang/String;Z)V", at = @At("RETURN"))
     private void celeritas$endLayer(String text, boolean shadow, CallbackInfo ci) {
         this.celeritas$glyphs.flush();
+        TextVboCache cache = this.celeritas$textCache;
+        if (cache.isCapturing()) {
+            this.celeritas$glyphs.setSink(null);
+            cache.endCapture(text, this.x, this.celeritas$glyphs.red(), this.celeritas$glyphs.green(), this.celeritas$glyphs.blue(), this.celeritas$glyphs.alpha());
+        }
     }
 
     // The underline and strikethrough quads are drawn untextured through the shared tessellator; draw the glyphs

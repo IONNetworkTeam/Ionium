@@ -64,8 +64,10 @@ public class ChunkBuilderMeshingTask extends ChunkBuilderTask<ChunkBuildOutput> 
 
         // Initialise with minX/minY/minZ so initial getBlockState crash context is correct
 
+        //? if <1.8 {
         var world = buildContext.world;
         var chunk = world.getChunkAt(this.render.getChunkX(), this.render.getChunkZ());
+        //?}
         var tesselator = buildContext.tesselator;
 
         //? if <1.8 {
@@ -78,8 +80,32 @@ public class ChunkBuilderMeshingTask extends ChunkBuilderTask<ChunkBuildOutput> 
         WorldChunk.hasSkyLight = false;
         //?} else {
         /*var blockPos = new net.minecraft.util.math.BlockPos.Mutable(minX, minY, minZ);
-        var region = new WorldRegion(world, new net.minecraft.util.math.BlockPos(minX, minY, minZ), new net.minecraft.util.math.BlockPos(maxX, maxY, maxZ), 1);
+        // Everything below reads the snapshot taken on the render thread, never the live chunks
+        var region = buildContext.getWorldSlice();
+        region.copyData(this.renderContext);
         var renderBlocks = net.minecraft.client.Minecraft.getInstance().getBlockRenderDispatcher();
+        // Block models are drawn by our own renderer. It lights the vanilla way, so it stands back when the Forge
+        // light pipeline is asked for.
+        var blockRenderer = buildContext.blockRenderer;
+        boolean fastBlocks = org.taumc.celeritas.impl.render.terrain.compile.pipeline.MeshDebug.useFastBlocks(this.render)
+                && (org.taumc.celeritas.impl.IoniumConfig.VANILLA_CHUNK_LIGHTING || !ForgeCompat.PRESENT);
+        var materials = new org.embeddedt.embeddium.impl.render.chunk.terrain.material.Material[ForgeCompat.LAYERS.length];
+        for (var layer : ForgeCompat.LAYERS) {
+            materials[layer.ordinal()] = buffers.getRenderPassConfiguration().getMaterialForRenderType(layer);
+        }
+        net.minecraft.block.state.BlockState lastState = null;
+        int lastInfo = 0;
+        var currentLayer = ForgeCompat.LAYERS[0];
+        ForgeCompat.setRenderLayer(currentLayer);
+        long meshStart = org.taumc.celeritas.impl.render.terrain.compile.pipeline.MeshDebug.ENABLED ? System.nanoTime() : 0L;
+        var fluidRenderer = buildContext.fluidRenderer;
+        if (fastBlocks) {
+            @SuppressWarnings("unchecked")
+            var sectionSprites = (java.util.Collection<Object>) (java.util.Collection<?>) renderData.animatedSprites;
+            var animatedSprites = ((org.taumc.celeritas.impl.render.texture.AnimatedSprites.Atlas) net.minecraft.client.Minecraft.getInstance().getBlocksAtlas()).celeritas$getAnimatedSprites();
+            blockRenderer.prepare(region, minX, minY, minZ, animatedSprites, sectionSprites);
+            fluidRenderer.prepare(region, minX, minY, minZ, animatedSprites, sectionSprites);
+        }
         *///?}
 
         tesselator.offset(-this.render.getOriginX(), -this.render.getOriginY(), -this.render.getOriginZ());
@@ -93,7 +119,10 @@ public class ChunkBuilderMeshingTask extends ChunkBuilderTask<ChunkBuildOutput> 
                 }
 
                 for (int z = minZ; z < maxZ; z++) {
+                    //? if >=1.8
+                    //int boxIndex = region.boxIndex(minX, y, z);
                     for (int x = minX; x < maxX; x++) {
+                        //? if <1.8
                         blockPos.set(x, y, z);
 
                         //? if <1.7 {
@@ -111,29 +140,57 @@ public class ChunkBuilderMeshingTask extends ChunkBuilderTask<ChunkBuildOutput> 
                             continue;
                         }
                         *///?} else {
-                        /*var blockState = chunk.getBlockState(blockPos);
-                        var block = blockState.getBlock();
-
-                        if (block == net.minecraft.block.Blocks.AIR) {
+                        /*// The loop itself is most of the work in a section under the ground, so it reads the unpacked
+                        // arrays of the slice and touches a block no more than it has to
+                        var blockState = region.stateAt(boxIndex++);
+                        // Blocks of one kind come in runs, so the last answer is usually the one needed
+                        if (blockState != lastState) {
+                            lastState = blockState;
+                            lastInfo = buildContext.stateInfo(blockState);
+                        }
+                        int info = lastInfo;
+                        if ((info & PrimitiveChunkBuildContext.INFO_AIR) != 0) {
                             continue;
                         }
+                        if ((info & PrimitiveChunkBuildContext.INFO_OPAQUE) != 0) {
+                            occluder.markClosed(x, y, z);
+                            // A full cube between six others cannot be seen
+                            if (fastBlocks && (info & PrimitiveChunkBuildContext.INFO_BLOCK_ENTITY) == 0 && region.isEnclosedAt(boxIndex - 1)) {
+                                continue;
+                            }
+                        }
+                        // Most of the water of a sea has water on all sides and draws nothing either
+                        if (fastBlocks && (info & PrimitiveChunkBuildContext.INFO_LIQUID) != 0 && region.isLiquidEnclosedAt(boxIndex - 1)) {
+                            continue;
+                        }
+                        blockPos.set(x, y, z);
                         *///?}
 
                         //? if <1.2.5 {
                         //boolean hasBlockEntity = Block.HAS_BLOCK_ENTITY[blockId];
                         //?} else if <1.8 {
                         boolean hasBlockEntity = block.hasBlockEntity();
-                        //?} else
-                        //boolean hasBlockEntity = ForgeCompat.hasBlockEntity(block, blockState);
+                        //?} else {
+                        /*boolean hasBlockEntity = (info & PrimitiveChunkBuildContext.INFO_BLOCK_ENTITY) != 0;
+                        *///?}
 
                         if (hasBlockEntity) {
                             //? if <1.8 {
                             BlockEntity tileEntity = chunk.getBlockEntityAt(x & 15, y, z & 15);
                             //?} else
-                            //BlockEntity tileEntity = chunk.getBlockEntity(blockPos, WorldChunk.BlockEntityCreationType.CHECK);
+                            //BlockEntity tileEntity = region.getBlockEntity(blockPos);
+                            //? if <1.8 {
                             if (BlockEntityRenderDispatcher.INSTANCE.getRenderer(tileEntity) != null) {
                                 renderData.globalBlockEntities.add(tileEntity);
                             }
+                            //?} else {
+                            /*// As in vanilla: a block entity is drawn while its section is in view, unless its renderer
+                            // asks to be drawn always, which the beacon does for its beam
+                            var blockEntityRenderer = BlockEntityRenderDispatcher.INSTANCE.getRenderer(tileEntity);
+                            if (blockEntityRenderer != null) {
+                                (blockEntityRenderer.shouldRenderOffScreen() ? renderData.globalBlockEntities : renderData.culledBlockEntities).add(tileEntity);
+                            }
+                            *///?}
                         }
 
                         //? if <1.8 {
@@ -143,37 +200,92 @@ public class ChunkBuilderMeshingTask extends ChunkBuilderTask<ChunkBuildOutput> 
                         buildContext.copyRawBuffer(IntBuffer.wrap(extTesselator.celeritas$getRawBuffer()), extTesselator.celeritas$getVertexCount(), buffers, buffers.getRenderPassConfiguration().getMaterialForRenderType(pass));
                         extTesselator.celeritas$reset();
                         //?} else {
-                        /*// Forge lets a block draw into several layers and tells its model which one is being built
+                        /*if (fastBlocks && hasBlockEntity && (info & PrimitiveChunkBuildContext.INFO_OPAQUE) != 0 && region.isEnclosedAt(boxIndex - 1)) {
+                            continue;
+                        }
+                        // Forge lets a block draw into several layers and tells its model which one is being built
+                        int layerMask = info & PrimitiveChunkBuildContext.INFO_LAYERS;
                         for (var pass : ForgeCompat.LAYERS) {
-                            if (!ForgeCompat.canRenderInLayer(block, pass)) {
+                            if ((layerMask & 1 << pass.ordinal()) == 0) {
                                 continue;
                             }
-                            ForgeCompat.setRenderLayer(pass);
+                            // Most blocks in a row are in the same layer, and telling Forge is not free
+                            if (pass != currentLayer) {
+                                ForgeCompat.setRenderLayer(pass);
+                                currentLayer = pass;
+                            }
+                            if (fastBlocks && (info & PrimitiveChunkBuildContext.INFO_MODEL) != 0) {
+                                if (!org.taumc.celeritas.impl.render.terrain.compile.pipeline.MeshDebug.BLOCK_VERIFY) {
+                                    blockRenderer.render(blockState, blockPos, buffers, materials[pass.ordinal()]);
+                                    continue;
+                                }
+                                // Self check, as for liquids below
+                                int[] scratch = org.taumc.celeritas.impl.render.terrain.compile.pipeline.MeshDebug.blockScratch();
+                                blockRenderer.captureInto(scratch);
+                                blockRenderer.render(blockState, blockPos, buffers, materials[pass.ordinal()]);
+                                tesselator.begin(GL11C.GL_QUADS, com.mojang.blaze3d.vertex.DefaultVertexFormat.BLOCK);
+                                renderBlocks.tessellate(blockState, blockPos, region, tesselator);
+                                tesselator.end();
+                                org.taumc.celeritas.impl.render.terrain.compile.pipeline.MeshDebug.compareBlock(scratch, blockRenderer.captured(),
+                                        tesselator.getBuffer().asIntBuffer(), tesselator.getVertexCount(), String.valueOf(blockState),
+                                        blockPos.getX(), blockPos.getY(), blockPos.getZ());
+                                blockRenderer.captureInto(null);
+                                buildContext.copyRawBuffer(tesselator.getBuffer().asIntBuffer(), tesselator.getVertexCount(), buffers, materials[pass.ordinal()]);
+                                tesselator.clear();
+                                continue;
+                            }
+                            if (fastBlocks && (info & PrimitiveChunkBuildContext.INFO_LIQUID) != 0) {
+                                if (!org.taumc.celeritas.impl.render.terrain.compile.pipeline.MeshDebug.FLUID_VERIFY) {
+                                    fluidRenderer.render(blockState, blockPos, buffers, materials[pass.ordinal()]);
+                                    continue;
+                                }
+                                // Self check: our vertices are only recorded, vanilla draws, and the two are compared
+                                fluidRenderer.captureInto(org.taumc.celeritas.impl.render.terrain.compile.pipeline.MeshDebug.fluidScratch());
+                                fluidRenderer.render(blockState, blockPos, buffers, materials[pass.ordinal()]);
+                                tesselator.begin(GL11C.GL_QUADS, com.mojang.blaze3d.vertex.DefaultVertexFormat.BLOCK);
+                                renderBlocks.tessellate(blockState, blockPos, region, tesselator);
+                                tesselator.end();
+                                org.taumc.celeritas.impl.render.terrain.compile.pipeline.MeshDebug.compareFluid(
+                                        org.taumc.celeritas.impl.render.terrain.compile.pipeline.MeshDebug.fluidScratch(), fluidRenderer.captured(),
+                                        tesselator.getBuffer().asIntBuffer(), tesselator.getVertexCount(), blockPos.getX(), blockPos.getY(), blockPos.getZ());
+                                fluidRenderer.captureInto(null);
+                                buildContext.copyRawBuffer(tesselator.getBuffer().asIntBuffer(), tesselator.getVertexCount(), buffers, materials[pass.ordinal()]);
+                                tesselator.clear();
+                                continue;
+                            }
                             tesselator.begin(GL11C.GL_QUADS, com.mojang.blaze3d.vertex.DefaultVertexFormat.BLOCK);
                             renderBlocks.tessellate(blockState, blockPos, region, tesselator);
                             tesselator.end();
-                            buildContext.copyRawBuffer(tesselator.getBuffer().asIntBuffer(), tesselator.getVertexCount(), buffers, buffers.getRenderPassConfiguration().getMaterialForRenderType(pass));
+                            buildContext.copyRawBuffer(tesselator.getBuffer().asIntBuffer(), tesselator.getVertexCount(), buffers, materials[pass.ordinal()]);
                             tesselator.clear();
                         }
                         *///?}
 
                         //? if <1.7 {
                         boolean opaque = Block.IS_OPAQUE[blockId];
-                        //?} else
+                        //?} else if <1.8
                         //boolean opaque = block.isOpaqueCube();
 
+                        //? if <1.8 {
                         if (opaque) {
-                            //? if >=1.8 {
-                            //occluder.markClosed(blockPos.getX(), blockPos.getY(), blockPos.getZ());
-                            //?} else
                             occluder.markClosed(blockPos);
                         }
+                        //?}
                     }
                 }
             }
         } finally {
-            //? if >=1.8
-            //ForgeCompat.setRenderLayer(null);
+            //? if >=1.8 {
+            /*ForgeCompat.setRenderLayer(null);
+            blockRenderer.finish();
+            fluidRenderer.captureInto(null);
+            fluidRenderer.finish();
+            blockRenderer.captureInto(null);
+            region.reset();
+            if (org.taumc.celeritas.impl.render.terrain.compile.pipeline.MeshDebug.ENABLED) {
+                org.taumc.celeritas.impl.render.terrain.compile.pipeline.MeshDebug.record(fastBlocks, System.nanoTime() - meshStart);
+            }
+            *///?}
             tesselator.offset(0, 0, 0);
             //? if <1.7
             TessellatorAccessor.celeritas$setTriangleMode(true);

@@ -54,6 +54,19 @@ public final class GlyphBatch {
     private Identifier boundIdentifier;
     private int boundGlId;
 
+    /^* Where flushed glyphs are copied to while a text layer is recorded, see {@link TextVboCache}. ^/
+    private TextVboCache sink;
+
+    public void setSink(TextVboCache sink) {
+        this.sink = sink;
+    }
+
+    /^* The colour the last glyphs were given, which is the GL colour vanilla leaves behind after the layer. ^/
+    public float red() { return this.r; }
+    public float green() { return this.g; }
+    public float blue() { return this.b; }
+    public float alpha() { return this.a; }
+
     /^* Starts a text layer. Glyphs left over from a layer that threw are thrown away. ^/
     public void begin() {
         this.vertexCount = 0;
@@ -183,6 +196,12 @@ public final class GlyphBatch {
         if (vertices == 0) {
             return;
         }
+        TextVboCache sink = this.sink;
+        if (sink != null) {
+            // The layer is being recorded for the text cache; it is still drawn here this once.
+            sink.append(this.pBuffer, vertices);
+        }
+        org.taumc.celeritas.impl.render.entity.batch.EntityModelBatcher.beforeImmediateDraw();
         this.vertexCount = 0;
 
         long pBuffer = this.pBuffer; // byte*

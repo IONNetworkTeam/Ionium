@@ -56,6 +56,18 @@ public class PositionUtil {
         return (((long)x & SECTION_XZ_MASK) << 42L) | (((long)y & SECTION_Y_MASK) << 0L) | (((long)z & SECTION_XZ_MASK) << 20L);
     }
 
+    public static int unpackSectionX(long key) {
+        return (int) (key >> 42);
+    }
+
+    public static int unpackSectionY(long key) {
+        return (int) (key << 44 >> 44);
+    }
+
+    public static int unpackSectionZ(long key) {
+        return (int) (key << 22 >> 42);
+    }
+
     public static int posToSectionCoord(double coord) {
         return posToSectionCoord(MathUtil.mojfloor(coord));
     }
