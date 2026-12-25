@@ -216,6 +216,25 @@ public class WorldSlice implements WorldView {
     }
 
     /^*
+     * True when the liquid renderer would draw no face of a water or lava block of the section: the same liquid is
+     * above it, and each of the other five neighbours is the same liquid or a full cube that hides what is behind it.
+     * This is the test the liquid block makes per face, read from the unpacked arrays.
+     ^/
+    public boolean isLiquidEnclosedAt(int boxIndex) {
+        BlockState[] states = this.blockStates;
+        net.minecraft.block.material.Material material = states[boxIndex].getBlock().getMaterial();
+        return states[boxIndex + BOX_LENGTH * BOX_LENGTH].getBlock().getMaterial() == material
+                && this.hidesLiquid(boxIndex - BOX_LENGTH * BOX_LENGTH, material)
+                && this.hidesLiquid(boxIndex - 1, material) && this.hidesLiquid(boxIndex + 1, material)
+                && this.hidesLiquid(boxIndex - BOX_LENGTH, material) && this.hidesLiquid(boxIndex + BOX_LENGTH, material);
+    }
+
+    private boolean hidesLiquid(int boxIndex, net.minecraft.block.material.Material material) {
+        return org.embeddedt.embeddium.impl.model.light.data.LightDataAccess.unpackFO(this.lightWords[boxIndex])
+                || this.blockStates[boxIndex].getBlock().getMaterial() == material;
+    }
+
+    /^*
      * Unpacks the part of a section that lies inside the block state box. The offsets are those of the section,
      * counted from the corner of the slice.
      ^/

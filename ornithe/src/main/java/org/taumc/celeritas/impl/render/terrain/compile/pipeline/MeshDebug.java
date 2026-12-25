@@ -13,7 +13,7 @@ public final class MeshDebug {
 
     private static final AtomicLong FAST_NANOS = new AtomicLong(), FAST_COUNT = new AtomicLong();
     private static final AtomicLong VANILLA_NANOS = new AtomicLong(), VANILLA_COUNT = new AtomicLong();
-    private static final AtomicLong NEXT_REPORT = new AtomicLong(2000);
+    private static final AtomicLong NEXT_REPORT = new AtomicLong(500);
 
     private MeshDebug() {
     }
@@ -33,7 +33,7 @@ public final class MeshDebug {
         (fast ? FAST_NANOS : VANILLA_NANOS).addAndGet(nanos);
         long count = (fast ? FAST_COUNT : VANILLA_COUNT).incrementAndGet() + (fast ? VANILLA_COUNT : FAST_COUNT).get();
         long report = NEXT_REPORT.get();
-        if (count >= report && NEXT_REPORT.compareAndSet(report, report + 2000)) {
+        if (count >= report && NEXT_REPORT.compareAndSet(report, report + 500)) {
             System.out.println("[Ionium] meshing: vanilla " + VANILLA_NANOS.get() / 1000 / Math.max(VANILLA_COUNT.get(), 1) + " us/section over "
                     + VANILLA_COUNT.get() + ", fast " + FAST_NANOS.get() / 1000 / Math.max(FAST_COUNT.get(), 1) + " us/section over " + FAST_COUNT.get());
         }

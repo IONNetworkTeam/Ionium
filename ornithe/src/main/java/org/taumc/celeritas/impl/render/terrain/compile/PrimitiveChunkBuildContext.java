@@ -59,14 +59,15 @@ public class PrimitiveChunkBuildContext extends ChunkBuildContext {
         return mask;
     }
 
-    public static final int INFO_LAYERS = 15, INFO_BLOCK_ENTITY = 16, INFO_MODEL = 32, INFO_OPAQUE = 64, INFO_AIR = 128;
+    public static final int INFO_LAYERS = 15, INFO_BLOCK_ENTITY = 16, INFO_MODEL = 32, INFO_OPAQUE = 64, INFO_AIR = 128, INFO_LIQUID = 256;
 
     private final it.unimi.dsi.fastutil.objects.Reference2IntOpenHashMap<net.minecraft.block.state.BlockState> stateInfos = new it.unimi.dsi.fastutil.objects.Reference2IntOpenHashMap<>();
 
     /^*
      * What the meshing loop wants to know about a block state, asked once per state instead of once per block: the
      * layers it draws in (INFO_LAYERS), whether it can have a block entity, which Forge decides per state, whether
-     * it is drawn from a block model and whether it is a full cube that hides what is behind it.
+     * it is drawn from a block model, whether it is a full cube that hides what is behind it, and whether it is air
+     * or a vanilla liquid.
      ^/
     public int stateInfo(net.minecraft.block.state.BlockState state) {
         int info = this.stateInfos.getOrDefault(state, -1);
@@ -84,6 +85,10 @@ public class PrimitiveChunkBuildContext extends ChunkBuildContext {
             }
             if (block == net.minecraft.block.Blocks.AIR) {
                 info |= INFO_AIR;
+            }
+            // Water and lava as vanilla draws them; the fluids of Forge are block models
+            if (block.getRenderType() == 1 && block instanceof net.minecraft.block.LiquidBlock) {
+                info |= INFO_LIQUID;
             }
             this.stateInfos.put(state, info);
         }

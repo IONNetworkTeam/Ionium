@@ -158,6 +158,10 @@ public class ChunkBuilderMeshingTask extends ChunkBuilderTask<ChunkBuildOutput> 
                                 continue;
                             }
                         }
+                        // Most of the water of a sea has water on all sides and draws nothing either
+                        if (fastBlocks && (info & PrimitiveChunkBuildContext.INFO_LIQUID) != 0 && region.isLiquidEnclosedAt(boxIndex - 1)) {
+                            continue;
+                        }
                         blockPos.set(x, y, z);
                         *///?}
 
