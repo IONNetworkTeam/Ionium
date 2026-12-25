@@ -1,5 +1,7 @@
 package org.taumc.celeritas.impl.render.terrain;
 
+//? if >=1.8
+//import com.mojang.blaze3d.platform.GlStateManager;
 import it.unimi.dsi.fastutil.ints.Int2ObjectMap;
 import it.unimi.dsi.fastutil.ints.Int2ObjectOpenHashMap;
 import it.unimi.dsi.fastutil.objects.Reference2ReferenceOpenHashMap;
@@ -13,6 +15,8 @@ import org.embeddedt.embeddium.impl.render.chunk.terrain.material.parameters.Alp
 import org.embeddedt.embeddium.impl.render.chunk.vertex.format.ChunkMeshFormats;
 import org.embeddedt.embeddium.impl.render.chunk.vertex.format.ChunkVertexType;
 import org.lwjgl.opengl.GL11;
+//? if >=1.8
+//import org.taumc.celeritas.impl.render.entity.batch.GlStateMirror;
 
 import java.util.Collection;
 import java.util.List;
@@ -23,6 +27,14 @@ public class PrimitiveRenderPassConfigurationBuilder {
     public static final Material SOLID_MATERIAL, CUTOUT_MATERIAL, CUTOUT_MIPPED_MATERIAL, TRANSLUCENT_MATERIAL;
 
     private record PrimitivePipelineState(int pass, boolean disableBlend) implements TerrainRenderPass.PipelineState {
+        //? if >=1.8 {
+        /*// Solid blocks are drawn with the alpha test off, cutout blocks need it on for the holes in leaves, and vanilla
+        // gets back what it had. This has to go through GlStateManager: a raw GL call leaves its cache wrong, and the
+        // next mod that turns the test off is ignored. The fade pass of Distant Horizons then lost its sky pixels and
+        // glass piled up over old frames.
+        private static boolean alphaTestBefore;
+        *///?}
+
         @Override
         public void setup() {
             //? if <1.7 {
@@ -31,16 +43,37 @@ public class PrimitiveRenderPassConfigurationBuilder {
                 GL11.glEnable(GL11.GL_CULL_FACE);
             }
             //?}
+            //? if >=1.8 {
+            /*if (pass == 0) {
+                alphaTestBefore = GlStateMirror.alphaTest;
+                if (disableBlend) {
+                    GlStateManager.disableAlphaTest();
+                } else {
+                    GlStateManager.enableAlphaTest();
+                }
+            }
+            *///?} else {
             if (disableBlend) {
                 GL11.glDisable(GL11.GL_ALPHA_TEST);
             }
+            //?}
         }
 
         @Override
         public void clear() {
+            //? if >=1.8 {
+            /*if (pass == 0) {
+                if (alphaTestBefore) {
+                    GlStateManager.enableAlphaTest();
+                } else {
+                    GlStateManager.disableAlphaTest();
+                }
+            }
+            *///?} else {
             if (disableBlend) {
                 GL11.glEnable(GL11.GL_ALPHA_TEST);
             }
+            //?}
             //? if <1.7 {
             if (pass == 1) {
                 // Disable backface culling again
