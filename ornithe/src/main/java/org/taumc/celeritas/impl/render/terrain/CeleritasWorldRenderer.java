@@ -114,10 +114,18 @@ public class CeleritasWorldRenderer extends SimpleWorldRenderer<World, Primitive
     // instead of once per layer. Each glGet makes Mesa sync with its GL thread.
     private ChunkRenderMatrices frameMatrices;
 
+    // The view the terrain of this frame was culled with; particles are tested against it too.
+    private Viewport frameViewport;
+
+    public Viewport getFrameViewport() {
+        return this.frameViewport;
+    }
+
     @Override
     public void setupTerrain(Viewport viewport, CameraState cameraState, int frame, boolean spectator,
                              boolean updateChunksImmediately) {
         this.frameMatrices = null;
+        this.frameViewport = viewport;
         super.setupTerrain(viewport, cameraState, frame, spectator, updateChunksImmediately);
     }
     *///?}

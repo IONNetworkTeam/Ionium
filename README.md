@@ -46,6 +46,7 @@ The Ionium page has a switch for each thing Ionium does beyond terrain. They app
 | Cache Text | Keeps name tags, sign text and HUD text on the graphics card |
 | Fast Banner Textures | Builds banner patterns without the stutter |
 | Animate Only Visible Textures | Only animates water, lava, fire and so on while they're on screen |
+| Fast Particles | Looks up particle light once per tick, writes particles in one go and skips the ones outside the view |
 | Vanilla Chunk Lighting | Lights chunks the vanilla way instead of with the Forge light pipeline, about twice as fast |
 
 ## If something looks wrong

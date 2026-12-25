@@ -41,6 +41,10 @@ public final class IoniumConfig {
     public static boolean ANIMATE_VISIBLE_ONLY = option("animateVisibleOnly", true, () -> IoniumConfig.ANIMATE_VISIBLE_ONLY,
             "Only animate the textures (water, lava, fire, portals) that are on screen.",
             "Turn this off when an animated texture stands still.");
+    public static boolean FAST_PARTICLES = option("fastParticles", true, () -> IoniumConfig.FAST_PARTICLES,
+            "Look up the light of a particle once per tick instead of once per frame, write its corners to",
+            "the graphics card in one go and skip particles outside the view.",
+            "Turn this off when particles are missing, too dark or too bright.");
     public static boolean VANILLA_CHUNK_LIGHTING = option("vanillaChunkLighting", true, () -> IoniumConfig.VANILLA_CHUNK_LIGHTING,
             "Light blocks the way vanilla does instead of with the Forge light pipeline, which makes chunks",
             "build about twice as fast. Forge shades a few partial blocks and plants slightly differently;",

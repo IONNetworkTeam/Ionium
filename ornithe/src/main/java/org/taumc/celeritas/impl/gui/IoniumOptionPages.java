@@ -207,6 +207,7 @@ public class IoniumOptionPages {
                 .add(toggle("text_cache", OptionImpact.HIGH, (value) -> IoniumConfig.TEXT_CACHE = value, () -> IoniumConfig.TEXT_CACHE).build())
                 .add(toggle("fast_banners", OptionImpact.LOW, (value) -> IoniumConfig.FAST_BANNERS = value, () -> IoniumConfig.FAST_BANNERS).build())
                 .add(toggle("animate_visible_only", OptionImpact.MEDIUM, (value) -> IoniumConfig.ANIMATE_VISIBLE_ONLY = value, () -> IoniumConfig.ANIMATE_VISIBLE_ONLY).build())
+                .add(toggle("fast_particles", OptionImpact.MEDIUM, (value) -> IoniumConfig.FAST_PARTICLES = value, () -> IoniumConfig.FAST_PARTICLES).build())
                 .build());
 
         groups.add(OptionGroup.createBuilder()
