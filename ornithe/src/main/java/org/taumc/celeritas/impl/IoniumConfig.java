@@ -45,6 +45,10 @@ public final class IoniumConfig {
             "Light blocks the way vanilla does instead of with the Forge light pipeline, which makes chunks",
             "build about twice as fast. Forge shades a few partial blocks and plants slightly differently;",
             "turn this off to get that look back.");
+    public static boolean BULK_BLOCK_UPDATES = option("bulkBlockUpdates", true, () -> IoniumConfig.BULK_BLOCK_UPDATES,
+            "Light the blocks a server changes in large numbers (a pasted schematic) once at the end instead of",
+            "after every block, which froze the game for up to a minute. Turn this off when light looks wrong",
+            "after a paste.");
     public static boolean CONSTANT_SKY = option("constantSky", true, () -> IoniumConfig.CONSTANT_SKY,
             "Show the same sky at every height. Without this 1.8 darkens the sky and the fog when you are low",
             "in the world and paints the lower half of the sky black below sea level.");
