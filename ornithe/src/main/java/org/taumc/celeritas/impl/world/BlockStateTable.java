@@ -33,13 +33,21 @@ public final class BlockStateTable {
             state = Blocks.AIR.defaultState();
         }
         Block block = state.getBlock();
-        // Slabs take the light below them when they are dark, blocks with neighbour light the brightest around them
-        this.special[id] = block.usesNeighborLight() || block instanceof SlabBlock ? SPECIAL_LIGHT : 0;
-        this.shapes[id] = LightDataAccess.packFC(block.isFullCube()) | LightDataAccess.packFO(block.isOpaqueCube())
-                | LightDataAccess.packOP(!block.isTranslucent()) | LightDataAccess.packAO(block.getAmbientOcclusionLight())
-                | LightDataAccess.packLU(block.getLightLevel());
+        this.special[id] = hasSpecialLight(block) ? SPECIAL_LIGHT : 0;
+        this.shapes[id] = shapeOf(block);
         this.states[id] = state;
         return state;
+    }
+
+    // Slabs take the light below them when they are dark, blocks with neighbour light the brightest around them
+    static boolean hasSpecialLight(Block block) {
+        return block.usesNeighborLight() || block instanceof SlabBlock;
+    }
+
+    static int shapeOf(Block block) {
+        return LightDataAccess.packFC(block.isFullCube()) | LightDataAccess.packFO(block.isOpaqueCube())
+                | LightDataAccess.packOP(!block.isTranslucent()) | LightDataAccess.packAO(block.getAmbientOcclusionLight())
+                | LightDataAccess.packLU(block.getLightLevel());
     }
 }
 *///?}

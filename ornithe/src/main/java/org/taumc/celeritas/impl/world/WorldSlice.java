@@ -163,7 +163,40 @@ public class WorldSlice implements WorldView {
             }
         }
 
+        this.applyReplacedStates();
         this.settleSpecialLight();
+    }
+
+    /^*
+     * Mods show other blocks than the world holds by changing what {@link #getBlockState(int, int, int)} returns; ION
+     * Client does so for blocks newer than 1.8. The meshing loop, the culling and the light read the unpacked arrays
+     * and not that method, so every block goes through it once here and what comes back is what the arrays hold.
+     ^/
+    private void applyReplacedStates() {
+        BlockState[] states = this.blockStates;
+        int index = 0;
+        for (int y = this.boxY; y < this.boxY + BOX_LENGTH; y++) {
+            for (int z = this.boxZ; z < this.boxZ + BOX_LENGTH; z++) {
+                for (int x = this.boxX; x < this.boxX + BOX_LENGTH; x++, index++) {
+                    BlockState state = this.getBlockState(x, y, z);
+                    if (state != states[index]) {
+                        Block block = state.getBlock();
+                        states[index] = state;
+                        this.lightWords[index] = BlockStateTable.shapeOf(block) | this.light[index] & 0xFF;
+                        if (BlockStateTable.hasSpecialLight(block)) {
+                            this.addSpecialLight(index);
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    private void addSpecialLight(int index) {
+        if (this.specialLightCount == this.specialLight.length) {
+            this.specialLight = Arrays.copyOf(this.specialLight, this.specialLightCount * 2);
+        }
+        this.specialLight[this.specialLightCount++] = index;
     }
 
     // Stairs, slabs and the like show the light around them, which is only known once the whole box is unpacked
@@ -292,10 +325,7 @@ public class WorldSlice implements WorldView {
                     // sky light in the high and block light in the low four bits, in the byte as in the word
                     words[out] = shapes[id] | light[out] & 0xFF;
                     if (special[id] != 0) {
-                        if (this.specialLightCount == this.specialLight.length) {
-                            this.specialLight = Arrays.copyOf(this.specialLight, this.specialLightCount * 2);
-                        }
-                        this.specialLight[this.specialLightCount++] = out;
+                        this.addSpecialLight(out);
                     }
                 }
             }

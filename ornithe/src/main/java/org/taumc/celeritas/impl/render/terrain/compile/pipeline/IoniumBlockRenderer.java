@@ -120,7 +120,12 @@ public final class IoniumBlockRenderer {
         Block block = state.getBlock();
         BakedModel model = this.dispatcher.getModel(state, slice, pos);
 
-        block.updateShape(slice, pos);
+        try {
+            block.updateShape(slice, pos);
+        } catch (RuntimeException e) {
+            // A door asks the blocks above and below it for their metadata, which a block a mod only shows, and
+            // which has no number, may not have. The shape only decides which faces are hidden, so go on without it.
+        }
 
         this.block = block;
         this.pos = pos;

@@ -94,6 +94,10 @@ public class PrimitiveChunkBuildContext extends ChunkBuildContext {
             if (block.getRenderType() == 1 && block instanceof net.minecraft.block.LiquidBlock) {
                 info |= INFO_LIQUID;
             }
+            // Mods can hand out states of their own that come and go; do not hold on to them forever
+            if (this.stateInfos.size() >= 16384) {
+                this.stateInfos.clear();
+            }
             this.stateInfos.put(state, info);
         }
         return info;
