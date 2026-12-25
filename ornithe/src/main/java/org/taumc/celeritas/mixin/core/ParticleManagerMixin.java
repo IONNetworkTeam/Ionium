@@ -12,6 +12,7 @@ import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.Redirect;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 import org.taumc.celeritas.impl.IoniumConfig;
+import org.taumc.celeritas.impl.render.FrameStats;
 import org.taumc.celeritas.impl.render.particle.FastParticle;
 import org.taumc.celeritas.impl.render.particle.FastParticles;
 import org.taumc.celeritas.impl.render.particle.ParticleDebug;
@@ -36,6 +37,7 @@ public abstract class ParticleManagerMixin {
     @Inject(method = "renderParticles", at = @At("RETURN"))
     private void ionium$endParticles(Entity camera, float tickDelta, CallbackInfo ci) {
         FastParticles.endFrame();
+        FrameStats.endFrame();
         if (ParticleDebug.ENABLED) {
             ParticleDebug.renderEnd();
         }
@@ -50,8 +52,10 @@ public abstract class ParticleManagerMixin {
             return;
         }
         if (IoniumConfig.FAST_PARTICLES && FastParticles.cull && !FastParticles.isVisible(particle)) {
+            FrameStats.particleSkipped();
             return;
         }
+        FrameStats.particleDrawn();
         particle.render(bufferBuilder, camera, tickDelta, dx, dy, dz, forwards, sideways);
     }
 

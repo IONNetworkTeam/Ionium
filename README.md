@@ -43,6 +43,7 @@ The Ionium page has a switch for each thing Ionium does beyond terrain. They app
 | Batch Entity Models | Draws all entity models of a frame together |
 | Instanced Entity Models | Builds the models on the graphics card from one shared cube (needs OpenGL 3.3) |
 | Entity Culling | Skips entities in chunks you can't see |
+| Batch Block Entity Models | Draws the models of chests, skulls, banners and enchanting table books together |
 | Cache Text | Keeps name tags, sign text and HUD text on the graphics card |
 | Fast Banner Textures | Builds banner patterns without the stutter |
 | Animate Only Visible Textures | Only animates water, lava, fire and so on while they're on screen |

@@ -199,6 +199,7 @@ public class IoniumOptionPages {
                 .setId(GROUP_ENTITIES)
                 .add(toggle("entity_batching", OptionImpact.HIGH, (value) -> IoniumConfig.ENTITY_BATCHING = value, () -> IoniumConfig.ENTITY_BATCHING).build())
                 .add(toggle("entity_instancing", OptionImpact.MEDIUM, (value) -> IoniumConfig.ENTITY_INSTANCING = value, () -> IoniumConfig.ENTITY_INSTANCING).build())
+                .add(toggle("block_entity_batching", OptionImpact.MEDIUM, (value) -> IoniumConfig.BLOCK_ENTITY_BATCHING = value, () -> IoniumConfig.BLOCK_ENTITY_BATCHING).build())
                 .add(toggle("entity_culling", OptionImpact.MEDIUM, (value) -> IoniumConfig.ENTITY_CULLING = value, () -> IoniumConfig.ENTITY_CULLING).build())
                 .build());
 

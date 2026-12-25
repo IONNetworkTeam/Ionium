@@ -74,6 +74,9 @@ public final class IoniumBlockRenderer {
     private Material builderMaterial;
     private ChunkModelBuilder builder;
 
+    private int[] capture;
+    private int captured;
+
     // The block being drawn
     private Block block;
     private BlockPos pos;
@@ -125,7 +128,7 @@ public final class IoniumBlockRenderer {
         this.smooth = Minecraft.isAmbientOcclusionEnabled() && block.getLightLevel() == 0 && model.useAmbientOcclusion();
         this.setOffset(block, pos);
 
-        if (material != this.builderMaterial) {
+        if (this.capture == null && material != this.builderMaterial) {
             this.builder = buffers.get(material);
             this.builderMaterial = material;
         }
@@ -150,8 +153,9 @@ public final class IoniumBlockRenderer {
     // Plants and the like are moved a little by a number made from their position. Vanilla leaves the height out of
     // that number when smooth lighting is off, so the same is done here.
     private void setOffset(Block block, BlockPos pos) {
-        int localX = pos.getX() & 15, localY = pos.getY() & 15, localZ = pos.getZ() & 15;
-        double x = localX, y = localY, z = localZ;
+        // In doubles on world coordinates and narrowed after the section origin is taken off, as the vanilla
+        // buffer does it, so that the result is the same to the last bit
+        double x = pos.getX(), y = pos.getY(), z = pos.getZ();
         Block.OffsetType type = block.getOffsetType();
         if (type != Block.OffsetType.NONE) {
             long seed;
@@ -167,9 +171,9 @@ public final class IoniumBlockRenderer {
                 y += ((float) (seed >> 20 & 15L) / 15.0F - 1.0) * 0.2;
             }
         }
-        this.offsetX = (float) x;
-        this.offsetY = (float) y;
-        this.offsetZ = (float) z;
+        this.offsetX = (float) (x + (double) -(pos.getX() & ~15));
+        this.offsetY = (float) (y + (double) -(pos.getY() & ~15));
+        this.offsetZ = (float) (z + (double) -(pos.getZ() & ~15));
     }
 
     private void setTint(int index) {
@@ -182,6 +186,32 @@ public final class IoniumBlockRenderer {
             this.tintGreen = (color >> 8 & 0xFF) / 255.0F;
             this.tintBlue = (color & 0xFF) / 255.0F;
             this.tintIndex = index;
+        }
+    }
+
+    /^* For the self check: the next blocks are written into the array, seven ints per vertex as in the vanilla block format, and not drawn. ^/
+    public void captureInto(int[] target) {
+        this.capture = target;
+        this.captured = 0;
+    }
+
+    /^* How many ints the blocks since captureInto came to; more than the array holds when it was too small. ^/
+    public int captured() {
+        return this.captured;
+    }
+
+    private void record(ChunkVertexEncoder.Vertex[] quad) {
+        for (ChunkVertexEncoder.Vertex vertex : quad) {
+            if (this.captured + 7 <= this.capture.length) {
+                this.capture[this.captured] = Float.floatToRawIntBits(vertex.x);
+                this.capture[this.captured + 1] = Float.floatToRawIntBits(vertex.y);
+                this.capture[this.captured + 2] = Float.floatToRawIntBits(vertex.z);
+                this.capture[this.captured + 3] = vertex.color;
+                this.capture[this.captured + 4] = Float.floatToRawIntBits(vertex.u);
+                this.capture[this.captured + 5] = Float.floatToRawIntBits(vertex.v);
+                this.capture[this.captured + 6] = vertex.light;
+            }
+            this.captured += 7;
         }
     }
 
@@ -273,6 +303,11 @@ public final class IoniumBlockRenderer {
 
                 vertex.light = light.lm[i];
                 vertex.trueNormal = normal;
+            }
+
+            if (this.capture != null) {
+                this.record(out);
+                continue;
             }
 
             AnimatedSprites animated = this.animated;

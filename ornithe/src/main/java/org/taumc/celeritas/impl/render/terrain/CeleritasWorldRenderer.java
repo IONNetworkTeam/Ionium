@@ -147,6 +147,30 @@ public class CeleritasWorldRenderer extends SimpleWorldRenderer<World, Primitive
         return PrimitiveRenderSectionManager.create(ChunkMeshFormats.VANILLA_LIKE, this.world, this.renderDistance, commandList);
     }
 
+    //? if >=1.8 {
+    /*// The models of chests, skulls, banners and enchanting table books are collected over all block entities of a
+    // frame and drawn together, like those of entities.
+    @Override
+    public int renderBlockEntities(Float partialTicks) {
+        boolean debug = org.taumc.celeritas.impl.render.entity.batch.BlockEntityDebug.ENABLED;
+        if (debug) {
+            org.taumc.celeritas.impl.render.entity.batch.BlockEntityDebug.begin();
+        }
+        int count = 0;
+        org.taumc.celeritas.impl.render.entity.batch.EntityModelBatcher.beginPass();
+        try {
+            count = super.renderBlockEntities(partialTicks);
+        } finally {
+            org.taumc.celeritas.impl.render.entity.batch.EntityModelBatcher.endPass();
+            org.taumc.celeritas.impl.render.FrameStats.blockEntitiesDrawn(count);
+            if (debug) {
+                org.taumc.celeritas.impl.render.entity.batch.BlockEntityDebug.end(count);
+            }
+        }
+        return count;
+    }
+    *///?}
+
     @Override
     protected void renderBlockEntityList(List<BlockEntity> list, Float partialTicksBoxed) {
         float partialTicks = partialTicksBoxed;
@@ -159,6 +183,10 @@ public class CeleritasWorldRenderer extends SimpleWorldRenderer<World, Primitive
                 continue;
             }
             *///?}
+            //? if >=1.8 {
+            /*var blockEntityRenderer = BlockEntityRenderDispatcher.INSTANCE.getRenderer(blockEntity);
+            org.taumc.celeritas.impl.render.entity.batch.EntityModelBatcher.beginBlockEntity(blockEntityRenderer);
+            *///?}
             try {
                 BlockEntityRenderDispatcher.INSTANCE.render(blockEntity, partialTicks /*? if >=1.8 {*//*, -1 *//*?}*/);
             } catch(RuntimeException e) {
@@ -168,6 +196,8 @@ public class CeleritasWorldRenderer extends SimpleWorldRenderer<World, Primitive
                     throw e;
                 }
             }
+            //? if >=1.8
+            //org.taumc.celeritas.impl.render.entity.batch.EntityModelBatcher.endBlockEntity(blockEntityRenderer);
         }
     }
 }

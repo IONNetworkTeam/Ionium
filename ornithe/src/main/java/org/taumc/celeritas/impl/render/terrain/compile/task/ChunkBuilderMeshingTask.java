@@ -179,9 +179,18 @@ public class ChunkBuilderMeshingTask extends ChunkBuilderTask<ChunkBuildOutput> 
                             BlockEntity tileEntity = chunk.getBlockEntityAt(x & 15, y, z & 15);
                             //?} else
                             //BlockEntity tileEntity = region.getBlockEntity(blockPos);
+                            //? if <1.8 {
                             if (BlockEntityRenderDispatcher.INSTANCE.getRenderer(tileEntity) != null) {
                                 renderData.globalBlockEntities.add(tileEntity);
                             }
+                            //?} else {
+                            /*// As in vanilla: a block entity is drawn while its section is in view, unless its renderer
+                            // asks to be drawn always, which the beacon does for its beam
+                            var blockEntityRenderer = BlockEntityRenderDispatcher.INSTANCE.getRenderer(tileEntity);
+                            if (blockEntityRenderer != null) {
+                                (blockEntityRenderer.shouldRenderOffScreen() ? renderData.globalBlockEntities : renderData.culledBlockEntities).add(tileEntity);
+                            }
+                            *///?}
                         }
 
                         //? if <1.8 {
@@ -206,7 +215,23 @@ public class ChunkBuilderMeshingTask extends ChunkBuilderTask<ChunkBuildOutput> 
                                 currentLayer = pass;
                             }
                             if (fastBlocks && (info & PrimitiveChunkBuildContext.INFO_MODEL) != 0) {
+                                if (!org.taumc.celeritas.impl.render.terrain.compile.pipeline.MeshDebug.BLOCK_VERIFY) {
+                                    blockRenderer.render(blockState, blockPos, buffers, materials[pass.ordinal()]);
+                                    continue;
+                                }
+                                // Self check, as for liquids below
+                                int[] scratch = org.taumc.celeritas.impl.render.terrain.compile.pipeline.MeshDebug.blockScratch();
+                                blockRenderer.captureInto(scratch);
                                 blockRenderer.render(blockState, blockPos, buffers, materials[pass.ordinal()]);
+                                tesselator.begin(GL11C.GL_QUADS, com.mojang.blaze3d.vertex.DefaultVertexFormat.BLOCK);
+                                renderBlocks.tessellate(blockState, blockPos, region, tesselator);
+                                tesselator.end();
+                                org.taumc.celeritas.impl.render.terrain.compile.pipeline.MeshDebug.compareBlock(scratch, blockRenderer.captured(),
+                                        tesselator.getBuffer().asIntBuffer(), tesselator.getVertexCount(), String.valueOf(blockState),
+                                        blockPos.getX(), blockPos.getY(), blockPos.getZ());
+                                blockRenderer.captureInto(null);
+                                buildContext.copyRawBuffer(tesselator.getBuffer().asIntBuffer(), tesselator.getVertexCount(), buffers, materials[pass.ordinal()]);
+                                tesselator.clear();
                                 continue;
                             }
                             if (fastBlocks && (info & PrimitiveChunkBuildContext.INFO_LIQUID) != 0) {
@@ -255,6 +280,7 @@ public class ChunkBuilderMeshingTask extends ChunkBuilderTask<ChunkBuildOutput> 
             blockRenderer.finish();
             fluidRenderer.captureInto(null);
             fluidRenderer.finish();
+            blockRenderer.captureInto(null);
             region.reset();
             if (org.taumc.celeritas.impl.render.terrain.compile.pipeline.MeshDebug.ENABLED) {
                 org.taumc.celeritas.impl.render.terrain.compile.pipeline.MeshDebug.record(fastBlocks, System.nanoTime() - meshStart);

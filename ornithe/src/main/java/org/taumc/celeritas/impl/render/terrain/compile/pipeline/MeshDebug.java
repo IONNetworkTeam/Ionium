@@ -22,6 +22,47 @@ public final class MeshDebug {
     private static final ThreadLocal<int[]> FLUID_SCRATCH = ThreadLocal.withInitial(() -> new int[7 * 4 * 16]);
     private static final AtomicLong FLUID_BLOCKS = new AtomicLong(), FLUID_DIFFERENT = new AtomicLong();
 
+    // -Dionium.debug.blockVerify=true does the same for block models. A difference is counted per kind: 0 to 2 for
+    // the position, 3 colour, 4 and 5 texture, 6 light, 7 for another number of vertices.
+    public static final boolean BLOCK_VERIFY = Boolean.getBoolean("ionium.debug.blockVerify");
+    private static final ThreadLocal<int[]> BLOCK_SCRATCH = ThreadLocal.withInitial(() -> new int[7 * 4 * 512]);
+    private static final AtomicLong BLOCKS = new AtomicLong(), BLOCKS_DIFFERENT = new AtomicLong();
+    private static final java.util.concurrent.atomic.AtomicLongArray BLOCK_KINDS = new java.util.concurrent.atomic.AtomicLongArray(8);
+    private static final java.util.concurrent.ConcurrentHashMap<String, AtomicLong> BLOCK_NAMES = new java.util.concurrent.ConcurrentHashMap<>();
+
+    public static int[] blockScratch() {
+        return BLOCK_SCRATCH.get();
+    }
+
+    public static void compareBlock(int[] ours, int ourInts, java.nio.IntBuffer vanilla, int vanillaVertices, String name, int x, int y, int z) {
+        long blocks = BLOCKS.incrementAndGet();
+        int kind = -1, at = -1;
+        if (ourInts != vanillaVertices * 7) {
+            kind = 7;
+        } else {
+            for (int i = 0; i < ourInts && i < ours.length; i++) {
+                if (ours[i] != vanilla.get(i)) {
+                    kind = i % 7;
+                    at = i;
+                    break;
+                }
+            }
+        }
+        if (kind >= 0) {
+            BLOCK_KINDS.incrementAndGet(kind);
+            BLOCK_NAMES.computeIfAbsent(name, key -> new AtomicLong()).incrementAndGet();
+            if (BLOCKS_DIFFERENT.incrementAndGet() <= 40) {
+                System.out.println("[Ionium] block differs: " + name + " at " + x + " " + y + " " + z + ", " + ourInts / 7 + " vertices against "
+                        + vanillaVertices + (at < 0 ? "" : ", vertex " + at / 7 + " value " + kind + " (" + Integer.toHexString(ours[at])
+                        + " against " + Integer.toHexString(vanilla.get(at)) + ")"));
+            }
+        }
+        if (blocks % 50000 == 0) {
+            System.out.println("[Ionium] blocks drawn both ways: " + blocks + ", different: " + BLOCKS_DIFFERENT.get() + ", by kind " + BLOCK_KINDS
+                    + ", by block " + BLOCK_NAMES);
+        }
+    }
+
     public static int[] fluidScratch() {
         return FLUID_SCRATCH.get();
     }

@@ -30,6 +30,9 @@ public final class IoniumConfig {
             "Let the graphics card build the entity models from one shared cube (needs OpenGL 3.3).",
             "With this off the models are still drawn together, just from plain vertices. No effect when",
             "entityBatching is off.");
+    public static boolean BLOCK_ENTITY_BATCHING = option("blockEntityBatching", true, () -> IoniumConfig.BLOCK_ENTITY_BATCHING,
+            "Draw the models of chests, skulls, banners and enchanting table books together, like those of",
+            "entities. Turn this off when one of them looks wrong. No effect when entityBatching is off.");
     public static boolean ENTITY_CULLING = option("entityCulling", true, () -> IoniumConfig.ENTITY_CULLING,
             "Skip entities that are outside the view. Turn this off when entities vanish at the screen edge.");
     public static boolean TEXT_CACHE = option("textCache", true, () -> IoniumConfig.TEXT_CACHE,

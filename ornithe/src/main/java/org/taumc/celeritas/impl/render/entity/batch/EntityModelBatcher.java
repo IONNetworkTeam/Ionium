@@ -265,6 +265,32 @@ public final class EntityModelBatcher {
         overlayActive = false;
     }
 
+    // Block entity renderers that draw nothing but box models under plain state. Signs draw text over their board
+    // and beacons a blended beam, which would make the batches be drawn early for each of them; the spawner draws
+    // an entity of any kind.
+    private static final java.util.Set<Class<?>> BATCHED_BLOCK_ENTITY_RENDERERS = java.util.Set.of(
+            net.minecraft.client.render.block.entity.ChestRenderer.class,
+            net.minecraft.client.render.block.entity.EnderChestRenderer.class,
+            net.minecraft.client.render.block.entity.SkullRenderer.class,
+            net.minecraft.client.render.block.entity.BannerRenderer.class,
+            net.minecraft.client.render.block.entity.EnchantingTableRenderer.class);
+
+    /^* Called around the draw of one block entity with its renderer, inside a pass. ^/
+    public static void beginBlockEntity(Object renderer) {
+        rendererAllowed = passActive && renderer != null && org.taumc.celeritas.impl.IoniumConfig.BLOCK_ENTITY_BATCHING
+                && BATCHED_BLOCK_ENTITY_RENDERERS.contains(renderer.getClass());
+        layerAllowed = true;
+        overlayActive = false;
+    }
+
+    public static void endBlockEntity(Object renderer) {
+        if (renderer != null && !VANILLA.get(renderer.getClass())) {
+            // A mod renderer may have moved the matrix with raw GL calls.
+            resyncModelview();
+        }
+        rendererAllowed = false;
+    }
+
     public static boolean enterLayer(Object layer) {
         boolean previous = layerAllowed;
         layerAllowed = previous && VANILLA.get(layer.getClass());
