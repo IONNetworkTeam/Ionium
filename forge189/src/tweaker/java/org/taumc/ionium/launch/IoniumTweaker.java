@@ -11,6 +11,7 @@ import javax.swing.UIManager;
 import java.awt.Desktop;
 import java.awt.GraphicsEnvironment;
 import java.awt.Toolkit;
+import java.awt.datatransfer.StringSelection;
 import java.io.File;
 import java.net.URI;
 import java.util.ArrayList;
@@ -27,7 +28,38 @@ public final class IoniumTweaker implements ITweaker {
     private static final String MIXINS = "org.spongepowered.asm.mixin.Mixins";
     private static final String MIXIN_CONFIG = "mixins.celeritas.json";
     private static final String LAUNCHER_URL = "https://launcher.ion-network.de";
-    private static final String SETUP_URL = "https://github.com/IONNetworkTeam/Ionium#what-you-need";
+    private static final String SETUP_URL = "https://github.com/IONNetworkTeam/Ionium#setting-it-up-yourself";
+    private static final String PRISM_SETUP_URL = "https://github.com/IONNetworkTeam/Ionium#prism-launcher-and-multimc";
+
+    /** Where the game was started from, so the dialog can say what to do about it there. */
+    enum GameLauncher {
+        PRISM("Prism Launcher"),
+        MULTIMC("MultiMC"),
+        MINECRAFT("the Minecraft Launcher"),
+        UNKNOWN(null);
+
+        final String displayName;
+
+        GameLauncher(String displayName) {
+            this.displayName = displayName;
+        }
+
+        static GameLauncher detect() {
+            // Prism and MultiMC start the game through their own entry point class, which java records here
+            String command = System.getProperty("sun.java.command", "");
+            if (command.startsWith("org.prismlauncher.")) {
+                return PRISM;
+            }
+            if (command.startsWith("org.multimc.")) {
+                return MULTIMC;
+            }
+            // The official launcher, and the ones built on it like CurseForge, pass this
+            if ("minecraft-launcher".equals(System.getProperty("minecraft.launcher.brand"))) {
+                return MINECRAFT;
+            }
+            return UNKNOWN;
+        }
+    }
 
     @Override
     public void acceptOptions(List<String> args, File gameDir, File assetsDir, String profile) {
@@ -35,9 +67,15 @@ public final class IoniumTweaker implements ITweaker {
 
     @Override
     public void injectIntoClassLoader(LaunchClassLoader classLoader) {
-        List<String> problems = findProblems(classLoader);
+        List<String> setupProblems = findSetupProblems(classLoader);
+        List<String> problems = new ArrayList<String>(setupProblems);
+        // OptiFine's own tweakers; FML has already put every tweaker jar from the mods folder on the class path
+        if (classLoader.getResource("optifine/OptiFineForgeTweaker.class") != null
+                || classLoader.getResource("optifine/OptiFineTweaker.class") != null) {
+            problems.add("OptiFine is installed. Ionium and OptiFine can't run together, so remove one of them.");
+        }
         if (!problems.isEmpty()) {
-            refuseToStart(problems);
+            refuseToStart(problems, setupProblems.isEmpty() ? null : GameLauncher.detect());
         }
         // Not from the constructor: Launch is still iterating this list while it constructs tweakers.
         @SuppressWarnings("unchecked")
@@ -69,7 +107,8 @@ public final class IoniumTweaker implements ITweaker {
         return new String[0];
     }
 
-    private static List<String> findProblems(ClassLoader classLoader) {
+    /** What the launcher has to change; an empty list when the launch setup itself is fine. */
+    private static List<String> findSetupProblems(ClassLoader classLoader) {
         List<String> problems = new ArrayList<String>();
         int java = javaVersion();
         if (java < 21) {
@@ -81,11 +120,6 @@ public final class IoniumTweaker implements ITweaker {
         }
         if (classLoader.getResource(MIXIN_TWEAKER.replace('.', '/') + ".class") == null) {
             problems.add("Mixin isn't loaded.");
-        }
-        // OptiFine's own tweakers; FML has already put every tweaker jar from the mods folder on the class path
-        if (classLoader.getResource("optifine/OptiFineForgeTweaker.class") != null
-                || classLoader.getResource("optifine/OptiFineTweaker.class") != null) {
-            problems.add("OptiFine is installed. Ionium and OptiFine can't run together, so remove one of them.");
         }
         return problems;
     }
@@ -102,18 +136,25 @@ public final class IoniumTweaker implements ITweaker {
         }
     }
 
-    private static void refuseToStart(List<String> problems) {
+    /**
+     * @param launcher where the game was started from, or null when nothing about the launch setup is wrong and only
+     *                 the listed problems (OptiFine) need fixing
+     */
+    private static void refuseToStart(List<String> problems, GameLauncher launcher) {
         StringBuilder message = new StringBuilder("Ionium can't start:\n");
         for (String problem : problems) {
             message.append("\n\u2022 ").append(problem);
         }
-        message.append("\n\nThe ION Launcher sets up everything Ionium needs. To play without Ionium,\n")
-                .append("remove it from your mods folder. The game will close now.");
+        message.append("\n\n");
+        if (launcher != null) {
+            message.append(advice(launcher)).append("\n\n");
+        }
+        message.append("To play without Ionium, remove it from your mods folder. The game will close now.");
         System.err.println("[Ionium] " + message);
 
         if (!GraphicsEnvironment.isHeadless()) {
             try {
-                showDialog(message.toString());
+                showDialog(message.toString(), launcher);
             } catch (Throwable t) {
                 System.err.println("[Ionium] Couldn't show the setup dialog: " + t);
             }
@@ -123,10 +164,32 @@ public final class IoniumTweaker implements ITweaker {
         for (String problem : problems) {
             error.append(' ').append(problem);
         }
-        throw new IllegalStateException(error.append(" Get the ION Launcher at ").append(LAUNCHER_URL).toString());
+        if (launcher != null) {
+            error.append(" Setup steps: ").append(setupUrl(launcher));
+        }
+        throw new IllegalStateException(error.toString());
     }
 
-    private static void showDialog(final String message) throws Exception {
+    private static String advice(GameLauncher launcher) {
+        switch (launcher) {
+            case PRISM:
+            case MULTIMC:
+                return "Your " + launcher.displayName + " instance needs Java 21, RetroFuturaBootstrap and LWJGL 3.\n"
+                        + "\"Setup steps\" shows how to change it. The ION Launcher does all of this for you.";
+            case MINECRAFT:
+                return "The Minecraft Launcher (and CurseForge, which uses it) can't swap LWJGL 2 for LWJGL 3.\n"
+                        + "Use the ION Launcher, or Prism Launcher with the steps under \"Setup steps\".";
+            default:
+                return "The ION Launcher sets up everything Ionium needs. To use another launcher,\n"
+                        + "see \"Setup steps\".";
+        }
+    }
+
+    private static String setupUrl(GameLauncher launcher) {
+        return launcher == GameLauncher.PRISM || launcher == GameLauncher.MULTIMC ? PRISM_SETUP_URL : SETUP_URL;
+    }
+
+    private static void showDialog(final String message, final GameLauncher launcher) throws Exception {
         SwingUtilities.invokeAndWait(new Runnable() {
             @Override
             public void run() {
@@ -143,13 +206,20 @@ public final class IoniumTweaker implements ITweaker {
                             IoniumTweaker.class.getResource("/assets/ionium/icon.png")));
                     owner.setLocationRelativeTo(null);
                     owner.setVisible(true);
-                    Object[] options = {"Get the ION Launcher", "Manual setup", "Close"};
+                    if (launcher == null) {
+                        JOptionPane.showMessageDialog(owner, message, "Ionium can't start", JOptionPane.ERROR_MESSAGE);
+                        return;
+                    }
+                    // Prism and MultiMC players can fix the instance they already have, so lead with that
+                    boolean instance = launcher == GameLauncher.PRISM || launcher == GameLauncher.MULTIMC;
+                    Object[] options = instance
+                            ? new Object[]{"Setup steps", "Get the ION Launcher", "Close"}
+                            : new Object[]{"Get the ION Launcher", "Setup steps", "Close"};
                     int choice = JOptionPane.showOptionDialog(owner, message, "Ionium can't start",
                             JOptionPane.DEFAULT_OPTION, JOptionPane.ERROR_MESSAGE, null, options, options[0]);
-                    if (choice == 0) {
-                        browse(owner, LAUNCHER_URL);
-                    } else if (choice == 1) {
-                        browse(owner, SETUP_URL);
+                    if (choice == 0 || choice == 1) {
+                        boolean setup = (choice == 0) == instance;
+                        browse(owner, setup ? setupUrl(launcher) : LAUNCHER_URL);
                     }
                 } finally {
                     owner.dispose();
@@ -166,7 +236,13 @@ public final class IoniumTweaker implements ITweaker {
             }
         } catch (Exception ignored) {
         }
-        JOptionPane.showMessageDialog(owner, "Open " + url + " in your browser.", "Ionium",
+        String copied = "";
+        try {
+            Toolkit.getDefaultToolkit().getSystemClipboard().setContents(new StringSelection(url), null);
+            copied = "\nThe link is on your clipboard.";
+        } catch (Exception ignored) {
+        }
+        JOptionPane.showMessageDialog(owner, "Open " + url + " in your browser." + copied, "Ionium",
                 JOptionPane.INFORMATION_MESSAGE);
     }
 }
