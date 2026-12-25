@@ -18,7 +18,7 @@ import net.minecraft.world.gen.WorldGeneratorType;
 import org.embeddedt.embeddium.impl.util.position.SectionPos;
 import org.embeddedt.embeddium.impl.world.LegacyLightRules;
 import org.taumc.celeritas.impl.compat.ForgeCompat;
-import org.taumc.celeritas.impl.world.biome.BiomeColorCache;
+import org.taumc.celeritas.impl.world.biome.SliceBiomeColors;
 import org.taumc.celeritas.impl.world.biome.BiomeTint;
 import org.taumc.celeritas.impl.world.cloned.ChunkRenderContext;
 import org.taumc.celeritas.impl.world.cloned.ClonedChunkSection;
@@ -64,7 +64,7 @@ public class WorldSlice implements WorldView {
     private ClonedChunkSection[] sections;
     private final Biome[][] biomes;
 
-    private final BiomeColorCache biomeColorCache;
+    private final SliceBiomeColors biomeColorCache;
 
     private SectionPos origin;
     private int baseX, baseY, baseZ;
@@ -115,7 +115,7 @@ public class WorldSlice implements WorldView {
         this.sections = new ClonedChunkSection[SECTION_TABLE_SIZE];
         this.biomes = new Biome[SECTION_TABLE_SIZE][];
 
-        this.biomeColorCache = new BiomeColorCache(this);
+        this.biomeColorCache = new SliceBiomeColors(this);
     }
 
     /^* Unpacks the cloned sections of a task. Runs on the worker. ^/
