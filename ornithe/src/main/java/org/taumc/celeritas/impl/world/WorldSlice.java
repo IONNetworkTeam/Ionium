@@ -61,6 +61,15 @@ public class WorldSlice implements WorldView {
     private final BlockState[] blockStates = new BlockState[BOX_LENGTH * BOX_LENGTH * BOX_LENGTH];
     /^* Sky light in the high and block light in the low four bits, for the same box. ^/
     private final byte[] light = new byte[BOX_LENGTH * BOX_LENGTH * BOX_LENGTH];
+    /^*
+     * For the same box, what the light pipeline reads about a block in one int: the stored light and the shape facts
+     * of {@link BlockStateTable}, packed as {@code LightDataAccess} does.
+     ^/
+    private final int[] lightWords = new int[BOX_LENGTH * BOX_LENGTH * BOX_LENGTH];
+    /^* Box indices of the blocks whose light is not simply the stored one; settled once the box is unpacked. ^/
+    private final BlockStateTable stateTable = new BlockStateTable();
+    private int[] specialLight = new int[64];
+    private int specialLightCount;
     private ClonedChunkSection[] sections;
     private final Biome[][] biomes;
 
@@ -139,6 +148,8 @@ public class WorldSlice implements WorldView {
         this.boxZ = this.baseZ + BOX_OFFSET;
 
         this.biomeColorCache.update(this.origin);
+        this.specialLightCount = 0;
+        BlockStateTable table = this.stateTable;
 
         for (int x = 0; x < SECTION_LENGTH; x++) {
             for (int y = 0; y < SECTION_LENGTH; y++) {
@@ -147,50 +158,126 @@ public class WorldSlice implements WorldView {
                     ClonedChunkSection section = this.sections[idx];
 
                     this.biomes[idx] = section.getBiomes();
-                    this.unpackBlockStates(section, x << 4, y << 4, z << 4);
+                    this.unpackBlockStates(section, table, x << 4, y << 4, z << 4);
                 }
             }
         }
+
+        this.settleSpecialLight();
+    }
+
+    // Stairs, slabs and the like show the light around them, which is only known once the whole box is unpacked
+    private void settleSpecialLight() {
+        BlockPos.Mutable pos = new BlockPos.Mutable();
+
+        for (int i = 0; i < this.specialLightCount; i++) {
+            int index = this.specialLight[i];
+            int x = this.boxX + index % BOX_LENGTH;
+            int z = this.boxZ + index / BOX_LENGTH % BOX_LENGTH;
+            int y = this.boxY + index / (BOX_LENGTH * BOX_LENGTH);
+
+            Block block = this.blockStates[index].getBlock();
+            int emitted = block.getLightLevel();
+            int packed = this.getLightColor(pos.set(x, y, z), 0);
+
+            // The same steps as the light lookup of the block class: a slab that is dark takes the light below it
+            if (packed == 0 && emitted == 0 && block instanceof net.minecraft.block.SlabBlock) {
+                packed = this.getLightColor(pos.set(x, y - 1, z), this.getBlockState(x, y - 1, z).getBlock().getLightLevel());
+            }
+
+            this.lightWords[index] = this.lightWords[index] & ~0xFF | (packed >> 20 & 15) << 4 | packed >> 4 & 15;
+        }
+    }
+
+    /^* The packed light and shape of a block of the section or of the two blocks around it. ^/
+    public int getLightWord(int x, int y, int z) {
+        return this.lightWords[((y - this.boxY) * BOX_LENGTH + (z - this.boxZ)) * BOX_LENGTH + (x - this.boxX)];
+    }
+
+    /^* Where a block of the section or of the two blocks around it sits in the unpacked arrays; x is the fast axis. ^/
+    public int boxIndex(int x, int y, int z) {
+        return ((y - this.boxY) * BOX_LENGTH + (z - this.boxZ)) * BOX_LENGTH + (x - this.boxX);
+    }
+
+    public BlockState stateAt(int boxIndex) {
+        return this.blockStates[boxIndex];
+    }
+
+    /^*
+     * True when all six neighbours of a block of the section are full cubes that hide what is behind them. Nothing
+     * of a full cube in such a place can be seen.
+     ^/
+    public boolean isEnclosedAt(int boxIndex) {
+        int[] words = this.lightWords;
+        // the bit of a full opaque cube is the same in all six, so they can be tested together
+        return org.embeddedt.embeddium.impl.model.light.data.LightDataAccess.unpackFO(words[boxIndex - 1] & words[boxIndex + 1]
+                & words[boxIndex - BOX_LENGTH] & words[boxIndex + BOX_LENGTH]
+                & words[boxIndex - BOX_LENGTH * BOX_LENGTH] & words[boxIndex + BOX_LENGTH * BOX_LENGTH]);
     }
 
     /^*
      * Unpacks the part of a section that lies inside the block state box. The offsets are those of the section,
      * counted from the corner of the slice.
      ^/
-    private void unpackBlockStates(ClonedChunkSection section, int offsetX, int offsetY, int offsetZ) {
+    private void unpackBlockStates(ClonedChunkSection section, BlockStateTable table, int offsetX, int offsetY, int offsetZ) {
         int boxEnd = BOX_OFFSET + BOX_LENGTH;
         int minX = Math.max(offsetX, BOX_OFFSET), maxX = Math.min(offsetX + 16, boxEnd);
         int minY = Math.max(offsetY, BOX_OFFSET), maxY = Math.min(offsetY + 16, boxEnd);
         int minZ = Math.max(offsetZ, BOX_OFFSET), maxZ = Math.min(offsetZ + 16, boxEnd);
 
         BlockState[] states = this.blockStates;
-        BlockState air = this.air;
+        BlockState[] tableStates = table.states;
+        int[] shapes = table.shapes;
+        byte[] special = table.special;
+        int[] words = this.lightWords;
         char[] ids = section.getBlockStateIds();
         byte[] light = this.light;
         byte outsideWorld = (byte) (this.defaultSkyLight << 4);
+
+        // number 0 is air, and so is every block of a section without blocks
+        BlockState air = tableStates[0];
+        if (air == null) {
+            air = table.resolve(0);
+        }
+        int airShape = shapes[0];
 
         for (int y = minY; y < maxY; y++) {
             int worldY = this.baseY + y;
             for (int z = minZ; z < maxZ; z++) {
                 int out = ((y - BOX_OFFSET) * BOX_LENGTH + (z - BOX_OFFSET)) * BOX_LENGTH + (minX - BOX_OFFSET);
+                int end = out + (maxX - minX);
 
                 if (worldY < 0 || worldY >= 256) {
-                    Arrays.fill(light, out, out + (maxX - minX), outsideWorld);
+                    Arrays.fill(light, out, end, outsideWorld);
                 } else {
                     section.packLight(light, out, minX & 15, y & 15, z & 15, maxX - minX);
                 }
 
                 if (ids == null) {
-                    Arrays.fill(states, out, out + (maxX - minX), air);
+                    Arrays.fill(states, out, end, air);
+                    for (int i = out; i < end; i++) {
+                        words[i] = airShape | light[i] & 0xFF;
+                    }
                     continue;
                 }
 
                 int in = ClonedChunkSection.blockIndex(minX & 15, y & 15, z & 15);
 
-                for (int x = minX; x < maxX; x++) {
+                for (; out < end; out++) {
                     int id = ids[in++];
-                    BlockState state = id == 0 ? null : Block.STATE_REGISTRY.get(id);
-                    states[out++] = state != null ? state : air;
+                    BlockState state = tableStates[id];
+                    if (state == null) {
+                        state = table.resolve(id);
+                    }
+                    states[out] = state;
+                    // sky light in the high and block light in the low four bits, in the byte as in the word
+                    words[out] = shapes[id] | light[out] & 0xFF;
+                    if (special[id] != 0) {
+                        if (this.specialLightCount == this.specialLight.length) {
+                            this.specialLight = Arrays.copyOf(this.specialLight, this.specialLightCount * 2);
+                        }
+                        this.specialLight[this.specialLightCount++] = out;
+                    }
                 }
             }
         }

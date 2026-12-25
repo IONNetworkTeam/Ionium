@@ -59,7 +59,7 @@ public class PrimitiveChunkBuildContext extends ChunkBuildContext {
         return mask;
     }
 
-    public static final int INFO_LAYERS = 15, INFO_BLOCK_ENTITY = 16, INFO_MODEL = 32, INFO_OPAQUE = 64;
+    public static final int INFO_LAYERS = 15, INFO_BLOCK_ENTITY = 16, INFO_MODEL = 32, INFO_OPAQUE = 64, INFO_AIR = 128;
 
     private final it.unimi.dsi.fastutil.objects.Reference2IntOpenHashMap<net.minecraft.block.state.BlockState> stateInfos = new it.unimi.dsi.fastutil.objects.Reference2IntOpenHashMap<>();
 
@@ -81,6 +81,9 @@ public class PrimitiveChunkBuildContext extends ChunkBuildContext {
             }
             if (block.isOpaqueCube()) {
                 info |= INFO_OPAQUE;
+            }
+            if (block == net.minecraft.block.Blocks.AIR) {
+                info |= INFO_AIR;
             }
             this.stateInfos.put(state, info);
         }

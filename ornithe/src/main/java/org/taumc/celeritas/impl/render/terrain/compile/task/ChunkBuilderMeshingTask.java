@@ -118,7 +118,10 @@ public class ChunkBuilderMeshingTask extends ChunkBuilderTask<ChunkBuildOutput> 
                 }
 
                 for (int z = minZ; z < maxZ; z++) {
+                    //? if >=1.8
+                    //int boxIndex = region.boxIndex(minX, y, z);
                     for (int x = minX; x < maxX; x++) {
+                        //? if <1.8
                         blockPos.set(x, y, z);
 
                         //? if <1.7 {
@@ -136,12 +139,26 @@ public class ChunkBuilderMeshingTask extends ChunkBuilderTask<ChunkBuildOutput> 
                             continue;
                         }
                         *///?} else {
-                        /*var blockState = region.getBlockState(blockPos);
-                        var block = blockState.getBlock();
-
-                        if (block == net.minecraft.block.Blocks.AIR) {
+                        /*// The loop itself is most of the work in a section under the ground, so it reads the unpacked
+                        // arrays of the slice and touches a block no more than it has to
+                        var blockState = region.stateAt(boxIndex++);
+                        // Blocks of one kind come in runs, so the last answer is usually the one needed
+                        if (blockState != lastState) {
+                            lastState = blockState;
+                            lastInfo = buildContext.stateInfo(blockState);
+                        }
+                        int info = lastInfo;
+                        if ((info & PrimitiveChunkBuildContext.INFO_AIR) != 0) {
                             continue;
                         }
+                        if ((info & PrimitiveChunkBuildContext.INFO_OPAQUE) != 0) {
+                            occluder.markClosed(x, y, z);
+                            // A full cube between six others cannot be seen
+                            if (fastBlocks && (info & PrimitiveChunkBuildContext.INFO_BLOCK_ENTITY) == 0 && region.isEnclosedAt(boxIndex - 1)) {
+                                continue;
+                            }
+                        }
+                        blockPos.set(x, y, z);
                         *///?}
 
                         //? if <1.2.5 {
@@ -149,13 +166,7 @@ public class ChunkBuilderMeshingTask extends ChunkBuilderTask<ChunkBuildOutput> 
                         //?} else if <1.8 {
                         boolean hasBlockEntity = block.hasBlockEntity();
                         //?} else {
-                        /*// Blocks of one kind come in runs, so the last answer is usually the one needed
-                        if (blockState != lastState) {
-                            lastState = blockState;
-                            lastInfo = buildContext.stateInfo(blockState);
-                        }
-                        int info = lastInfo;
-                        boolean hasBlockEntity = (info & PrimitiveChunkBuildContext.INFO_BLOCK_ENTITY) != 0;
+                        /*boolean hasBlockEntity = (info & PrimitiveChunkBuildContext.INFO_BLOCK_ENTITY) != 0;
                         *///?}
 
                         if (hasBlockEntity) {
@@ -175,12 +186,8 @@ public class ChunkBuilderMeshingTask extends ChunkBuilderTask<ChunkBuildOutput> 
                         buildContext.copyRawBuffer(IntBuffer.wrap(extTesselator.celeritas$getRawBuffer()), extTesselator.celeritas$getVertexCount(), buffers, buffers.getRenderPassConfiguration().getMaterialForRenderType(pass));
                         extTesselator.celeritas$reset();
                         //?} else {
-                        /*boolean opaque = (info & PrimitiveChunkBuildContext.INFO_OPAQUE) != 0;
-                        if (opaque) {
-                            occluder.markClosed(x, y, z);
-                            if (fastBlocks && blockRenderer.isEnclosed(x, y, z)) {
-                                continue;
-                            }
+                        /*if (fastBlocks && hasBlockEntity && (info & PrimitiveChunkBuildContext.INFO_OPAQUE) != 0 && region.isEnclosedAt(boxIndex - 1)) {
+                            continue;
                         }
                         // Forge lets a block draw into several layers and tells its model which one is being built
                         int layerMask = info & PrimitiveChunkBuildContext.INFO_LAYERS;

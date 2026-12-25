@@ -95,7 +95,7 @@ public final class IoniumBlockRenderer {
         this.sectionSprites = sectionSprites;
         this.builderMaterial = null;
         this.builder = null;
-        this.lightCache.reset(slice, minX, minY, minZ);
+        this.lightCache.reset(slice);
         this.smoothLighter.reset();
     }
 
@@ -106,17 +106,6 @@ public final class IoniumBlockRenderer {
         this.builder = null;
         this.block = null;
         this.pos = null;
-    }
-
-    /^*
-     * True when all six neighbours of the block are full cubes that hide what is behind them. Nothing of a full
-     * cube in such a place can be seen, so it need not be drawn; under the ground that is most blocks.
-     ^/
-    public boolean isEnclosed(int x, int y, int z) {
-        SliceLightCache cache = this.lightCache;
-        return LightDataAccess.unpackFO(cache.get(x, y - 1, z)) && LightDataAccess.unpackFO(cache.get(x, y + 1, z))
-                && LightDataAccess.unpackFO(cache.get(x, y, z - 1)) && LightDataAccess.unpackFO(cache.get(x, y, z + 1))
-                && LightDataAccess.unpackFO(cache.get(x - 1, y, z)) && LightDataAccess.unpackFO(cache.get(x + 1, y, z));
     }
 
     /^*
