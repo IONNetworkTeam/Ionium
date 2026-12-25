@@ -86,13 +86,7 @@ public class WorldSlice implements WorldView {
      ^/
     public static ChunkRenderContext prepare(World world, SectionPos origin, ClonedChunkSectionCache cache) {
         WorldChunk chunk = world.getChunkAt(origin.x(), origin.z());
-        WorldChunkSection[] chunkSections = chunk.getSections();
-
-        if (origin.y() < 0 || origin.y() >= chunkSections.length) {
-            return null;
-        }
-
-        WorldChunkSection section = chunkSections[origin.y()];
+        WorldChunkSection section = org.taumc.celeritas.api.ExtraSections.get(chunk, origin.y());
 
         if (section == null || section.isEmpty()) {
             return null;
@@ -284,7 +278,6 @@ public class WorldSlice implements WorldView {
         int[] words = this.lightWords;
         char[] ids = section.getBlockStateIds();
         byte[] light = this.light;
-        byte outsideWorld = (byte) (this.defaultSkyLight << 4);
 
         // number 0 is air, and so is every block of a section without blocks
         BlockState air = tableStates[0];
@@ -294,16 +287,11 @@ public class WorldSlice implements WorldView {
         int airShape = shapes[0];
 
         for (int y = minY; y < maxY; y++) {
-            int worldY = this.baseY + y;
             for (int z = minZ; z < maxZ; z++) {
                 int out = ((y - BOX_OFFSET) * BOX_LENGTH + (z - BOX_OFFSET)) * BOX_LENGTH + (minX - BOX_OFFSET);
                 int end = out + (maxX - minX);
 
-                if (worldY < 0 || worldY >= 256) {
-                    Arrays.fill(light, out, end, outsideWorld);
-                } else {
-                    section.packLight(light, out, minX & 15, y & 15, z & 15, maxX - minX);
-                }
+                section.packLight(light, out, minX & 15, y & 15, z & 15, maxX - minX);
 
                 if (ids == null) {
                     Arrays.fill(states, out, end, air);
@@ -447,10 +435,6 @@ public class WorldSlice implements WorldView {
 
     /^* The stored light at a position, with the vanilla defaults outside the world and outside the slice. ^/
     public int getLight(LightType type, int x, int y, int z) {
-        if (y < 0 || y >= 256) {
-            return type == LightType.SKY ? this.defaultSkyLight : 0;
-        }
-
         if (!this.contains(x, y, z)) {
             return type == LightType.SKY ? this.defaultSkyLight : 0;
         }

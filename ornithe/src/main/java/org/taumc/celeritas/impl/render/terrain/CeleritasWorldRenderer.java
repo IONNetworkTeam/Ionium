@@ -93,12 +93,17 @@ public class CeleritasWorldRenderer extends SimpleWorldRenderer<World, Primitive
 
     @Override
     public int getMinimumBuildHeight() {
+        //? if >=1.8 {
+        /*return org.taumc.celeritas.api.ExtraSections.minSection(this.world) << 4;
+        *///?} else
         return 0;
     }
 
     @Override
     public int getMaximumBuildHeight() {
-        //? if >=1.2 {
+        //? if >=1.8 {
+        /*return org.taumc.celeritas.api.ExtraSections.maxSection(this.world) << 4;
+        *///?} else if >=1.2 {
         return this.world.getHeight();
         //?} else
         //return 128;

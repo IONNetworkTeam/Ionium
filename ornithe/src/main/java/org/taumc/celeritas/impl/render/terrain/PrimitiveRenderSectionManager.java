@@ -50,12 +50,18 @@ public class PrimitiveRenderSectionManager extends RenderSectionManager {
         int idealThreadCount = -1;
         //?} else
         //int idealThreadCount = 0;
+        //? if >=1.8 {
+        /*int minSection = org.taumc.celeritas.api.ExtraSections.minSection(world);
+        int maxSection = org.taumc.celeritas.api.ExtraSections.maxSection(world);
+        *///?} else {
+        int minSection = 0;
         //? if <1.2 {
         //int maxSection = 8;
         //?} else
         int maxSection = world.getHeight() / 16;
+        //?}
         return new PrimitiveRenderSectionManager(PrimitiveRenderPassConfigurationBuilder.build(vertexType), world, renderDistance, commandList,
-                0, maxSection,
+                minSection, maxSection,
                 idealThreadCount);
     }
 
@@ -118,12 +124,7 @@ public class PrimitiveRenderSectionManager extends RenderSectionManager {
         if (chunk.isEmpty()) {
             return;
         }
-        var sections = chunk.getSections();
-        if (sectionY < 0 || sectionY >= sections.length) {
-            return;
-        }
-
-        var section = sections[sectionY];
+        var section = org.taumc.celeritas.api.ExtraSections.get(chunk, sectionY);
 
         if (section == null || section.isEmpty()) {
             return;

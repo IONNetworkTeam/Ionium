@@ -22,11 +22,19 @@ public class ConstantFogColorMixin {
     @Redirect(method = "setupFog", at = @At(value = "INVOKE", target = "Lnet/minecraft/world/dimension/Dimension;getFogSize()D"), require = 0)
     private double celeritas$constantFogColor(Dimension dimension, float tickDelta) {
         Entity camera = this.minecraft.getCamera();
-        if (!IoniumConfig.CONSTANT_SKY || camera == null) {
+        if (camera == null) {
             return dimension.getFogSize();
         }
         double y = camera.prevTickY + (camera.y - camera.prevTickY) * (double) tickDelta;
-        return y != 0.0 ? 2.0 / y : dimension.getFogSize();
+        if (y == 0.0) {
+            return dimension.getFogSize();
+        }
+        if (!IoniumConfig.CONSTANT_SKY) {
+            // The darkness starts at the bottom of the world, which a mod can have moved below y 0
+            int bottom = org.taumc.celeritas.api.ExtraSections.minSection(camera.world) << 4;
+            return bottom == 0 ? dimension.getFogSize() : dimension.getFogSize() * (y - bottom) / y;
+        }
+        return 2.0 / y;
     }
 }
 *///?}

@@ -17,6 +17,7 @@ import net.minecraft.world.chunk.WorldChunk;
 import net.minecraft.world.chunk.WorldChunkSection;
 import org.embeddedt.embeddium.impl.util.position.SectionPos;
 import org.embeddedt.embeddium.impl.world.LegacyLightRules;
+import org.taumc.celeritas.api.ExtraSections;
 
 import java.util.Map;
 
@@ -43,6 +44,8 @@ public class ClonedChunkSection {
      * space. A section that exists but holds only air still stores light that spilled in from its neighbours.
      ^/
     private final int[] heightMap;
+    /^* Neither the game nor a mod has a section here, so it is open sky down to the bottom. ^/
+    private final boolean outsideWorld;
     private final boolean dark;
 
     private final Biome[] biomes;
@@ -61,13 +64,14 @@ public class ClonedChunkSection {
 
         this.dark = world.dimension.isDark();
 
-        WorldChunkSection section = getChunkSection(chunk, y);
+        WorldChunkSection section = ExtraSections.get(chunk, y);
+        this.outsideWorld = section == null && ExtraSections.isOutside(y);
 
         if (section == null) {
             this.blockStates = null;
             this.blockLight = null;
             this.skyLight = null;
-            this.heightMap = chunk.getHeightMap().clone();
+            this.heightMap = this.outsideWorld ? null : chunk.getHeightMap().clone();
         } else {
             this.blockStates = section.isEmpty() ? null : section.getBlockStates().clone();
             this.blockLight = copyNibbles(section.getBlockLightStorage());
@@ -87,16 +91,6 @@ public class ClonedChunkSection {
         }
         byte[] data = storage.getData();
         return data.length == LIGHT_BYTES ? data.clone() : null;
-    }
-
-    private static WorldChunkSection getChunkSection(WorldChunk chunk, int y) {
-        WorldChunkSection[] sections = chunk.getSections();
-
-        if (y < 0 || y >= sections.length) {
-            return null;
-        }
-
-        return sections[y];
     }
 
     /^* Reads the biomes of a chunk column, indexed {@code z << 4 | x}. ^/
@@ -162,6 +156,10 @@ public class ClonedChunkSection {
      * fully sky lit above the heightmap and dark below it, and a dark dimension has no sky light at all.
      ^/
     public int getLight(LightType type, int x, int y, int z) {
+        if (this.outsideWorld) {
+            return type == LightType.SKY && !this.dark ? 15 : 0;
+        }
+
         if (this.heightMap != null) {
             if (type == LightType.SKY && !this.dark) {
                 return LegacyLightRules.skyLightForEmptyColumn(this.sectionPos.minY() + y, this.heightMap[z << 4 | x]);
@@ -183,6 +181,11 @@ public class ClonedChunkSection {
      * same rules as {@link #getLight}.
      ^/
     public void packLight(byte[] out, int at, int x, int y, int z, int count) {
+        if (this.outsideWorld) {
+            java.util.Arrays.fill(out, at, at + count, (byte) (this.dark ? 0 : 15 << 4));
+            return;
+        }
+
         if (this.heightMap != null) {
             for (int i = 0; i < count; i++) {
                 int sky = this.dark ? 0 : LegacyLightRules.skyLightForEmptyColumn(this.sectionPos.minY() + y, this.heightMap[z << 4 | (x + i)]);
