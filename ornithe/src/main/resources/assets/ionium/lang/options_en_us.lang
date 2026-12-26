@@ -51,5 +51,6 @@ sodium.options.mipmap_levels.tooltip=Controls the number of mipmaps which will b
 sodium.options.performance_impact_string=Performance Impact: %s
 sodium.options.buttons.undo=Undo
 sodium.options.buttons.apply=Apply
+options.framerate=%s fps
 options.clouds.fancy=Fancy
 options.clouds.fast=Fast
